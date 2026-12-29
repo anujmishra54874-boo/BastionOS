@@ -1,4 +1,4 @@
-name: BastionOS CI (Build + QEMU Security Tests)
+name: BastionOS CI (Build + GUI + QEMU Security Tests)
 
 on:
   push:
@@ -40,17 +40,23 @@ jobs:
           readelf -h -l build/bastion.elf
           sha256sum build/bastion.elf build/bastionos-x86_64.iso | tee build/SHA256SUMS.txt
 
-      - name: Run full end-to-end QEMU boot, Ring 3, crypto & networking tests
+      - name: Run full end-to-end QEMU GUI, Ring 3, crypto & networking tests
         run: |
           python3 tests/qemu_test.py build/bastionos-x86_64.iso || (tail -n 120 build/qemu_debug.log 2>/dev/null; exit 1)
 
-      - name: Convert framebuffer screenshot to PNG
+      - name: Convert screenshots to PNG
         if: always()
         run: |
-          if [ -f build/bastion-screenshot.ppm ]; then
-            python3 -c "from PIL import Image; Image.open('build/bastion-screenshot.ppm').save('build/bastion-screenshot.png')"
-            ls -lh build/bastion-screenshot.png
-          fi
+          python3 -c "
+          import os
+          from PIL import Image
+          for name in ('bastion-desktop', 'bastion-apps', 'bastion-cli'):
+              src = f'build/{name}.ppm'
+              if os.path.exists(src):
+                  dst = f'build/{name}.png'
+                  Image.open(src).save(dst)
+                  print(f'Saved {dst} ({os.path.getsize(dst)} bytes)')
+          "
 
       - name: Upload bootable ISO, kernel & SHA256SUMS
         uses: actions/upload-artifact@v7.0.2
@@ -62,11 +68,14 @@ jobs:
             build/SHA256SUMS.txt
           retention-days: 30
 
-      - name: Upload real QEMU console screenshot
+      - name: Upload real QEMU desktop & CLI screenshots
         if: always()
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: bastionos-screenshot
-          path: build/bastion-screenshot.png
+          name: bastionos-screenshots
+          path: |
+            build/bastion-desktop.png
+            build/bastion-apps.png
+            build/bastion-cli.png
           if-no-files-found: ignore
           retention-days: 30

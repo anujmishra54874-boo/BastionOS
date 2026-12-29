@@ -1,5 +1,19 @@
 # Changelog
 
+## [2.0.0] - 2026-12-29 ("Aegis Desktop")
+### Added
+- **Windows-Style Graphical Desktop (`src/gui/desktop.c`, `src/gui/gfx.c`)**: double-buffered 1024×768 32-bit compositor with smooth gradients, drop shadows, rounded windows, draggable titlebars, minimize/close buttons, bottom taskbar, Start Menu, live UTC clock, and 4 selectable themes
+- **PS/2 Mouse Driver (`src/drivers/mouse.c`)**: IRQ12 3-byte packet decoder, cursor rendering, click-to-focus, double-click icons, titlebar dragging
+- **8 Point-and-Click Apps**: Security Center, File Explorer, Network & Port Radar, Password & Secret Vault, Bastion Terminal, Notepad, Task Manager, and Settings
+- **Zero-friction startup**: boots straight into the friendly desktop with optional Lock Screen (removed forced startup login prompt)
+- Automated CI GUI screenshot verification (`bastion-desktop.png`, `bastion-apps.png`, `bastion-cli.png`)
+
+### Fixed
+- Fixed framebuffer console `\r\n` cursor-erase bug where `erase_cursor_cell()` cleared column 0 of lines ending in `\r\n` (e.g. HTTP response headers)
+- Fixed `fw status` port-range column alignment
+- Updated `icmp_ping` to measure RTT after ARP resolution completes
+- Added `desktop`/`gui` command to `BastionSH` to return to the GUI from CLI mode
+
 ## [1.0.0] - 2026-12-28 ("Ironclad")
 ### Added
 - Higher-half x86_64 Multiboot2 kernel in freestanding C11 + NASM (zero Linux code)

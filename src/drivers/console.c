@@ -145,9 +145,12 @@ static void apply_ansi_sgr(const char *params) {
     }
 }
 
+extern void fb_erase_cursor_underline(int col, int row, uint32_t bg);
+
 static void erase_cursor_cell(void) {
+    /* Only erase the 2px cursor underline so \r\n never wipes column 0's character! */
     if (fb_is_active()) {
-        fb_draw_char(g_col, g_row, ' ', g_cur_fg, g_cur_bg);
+        fb_erase_cursor_underline(g_col, g_row, g_cur_bg);
     }
 }
 

@@ -56,6 +56,7 @@ C_SRCS := \
 	src/drivers/fb.c \
 	src/drivers/console.c \
 	src/drivers/keyboard.c \
+	src/drivers/mouse.c \
 	src/drivers/pci.c \
 	src/drivers/rtc.c \
 	src/drivers/acpi.c \
@@ -99,6 +100,8 @@ C_SRCS := \
 	src/sec/sec_audit.c \
 	src/sec/vault.c \
 	src/sec/hashcrack.c \
+	src/gui/gfx.c \
+	src/gui/desktop.c \
 	src/shell/shell.c
 
 ASM_OBJS   := $(patsubst src/%.asm,$(BUILD_DIR)/%.o,$(ASM_SRCS))

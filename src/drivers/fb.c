@@ -140,6 +140,8 @@ bool fb_init(const mb2_tag_fb_t *tag) {
 bool fb_is_active(void) { return g_active; }
 uint32_t fb_width(void) { return g_width; }
 uint32_t fb_height(void) { return g_height; }
+uint32_t *fb_raw_ptr(void) { return g_fb; }
+uint32_t fb_pitch_pixels(void) { return g_pitch_px; }
 int fb_cols(void) { return g_active ? (int)(g_width / CELL_W) : 80; }
 int fb_rows(void) { return g_active ? (int)((g_height - BAR_H - 4) / CELL_H) : 24; }
 
@@ -175,9 +177,13 @@ void fb_clear(uint32_t bg) {
     fb_fill_rect(0, BAR_H + 2, (int)g_width, (int)g_height - BAR_H - 2, bg);
 }
 
-static void draw_glyph_px(int x, int y, char c, uint32_t fg, uint32_t bg) {
+const uint8_t *fb_get_glyph(char c) {
     if (c < 32 || c > 126) c = ' ';
-    const uint8_t *glyph = font8x8[(uint8_t)c - 32];
+    return font8x8[(uint8_t)c - 32];
+}
+
+static void draw_glyph_px(int x, int y, char c, uint32_t fg, uint32_t bg) {
+    const uint8_t *glyph = fb_get_glyph(c);
     for (int gy = 0; gy < 8; gy++) {
         /* Bit 0 is leftmost in font8x8 */
         uint8_t bits = glyph[gy];
@@ -217,6 +223,13 @@ void fb_draw_cursor(int col, int row, uint32_t color) {
     int x = col * CELL_W;
     int y = BAR_H + 4 + row * CELL_H + CELL_H - 3;
     fb_fill_rect(x, y, CELL_W, 2, color);
+}
+
+void fb_erase_cursor_underline(int col, int row, uint32_t bg) {
+    if (!g_active) return;
+    int x = col * CELL_W;
+    int y = BAR_H + 4 + row * CELL_H + CELL_H - 3;
+    fb_fill_rect(x, y, CELL_W, 2, bg);
 }
 
 void fb_draw_status_bar(const char *left, const char *right) {

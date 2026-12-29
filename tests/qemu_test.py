@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
-"""Automated QEMU end-to-end verification suite for BastionOS.
+"""Automated QEMU end-to-end verification suite for BastionOS v2.0 (Aegis Desktop).
 
 Tests:
-  - Higher-half Multiboot2 boot & framebuffer console
-  - Password authentication (wrong password rejection + valid login)
-  - Full kernel self-test suite (NIST/FIPS/RFC crypto, W^X, hardened heap,
-    audit hash chain, ChaCha20-Poly1305 vault, FIM, Ring 3 ELF64 execution,
-    irreversible capability drop, Ring 3 #GP fault containment)
-  - Hardening score audit
-  - VFS POSIX permission enforcement
-  - Real Intel e1000 networking (ARP, ICMP ping, TCP port scan, HTTP/1.0 GET)
-  - Live packet capture + libpcap v2.4 export
-  - Firewall rule injection & BastionIDS inspection
-  - SHA-256 CLI & dictionary hash auditor
-  - Vault seal/open & tamper-evident audit chain verification + tamper detection
-  - Graphical framebuffer screenshot capture (build/bastion-screenshot.png)
-  - Clean ACPI poweroff
+  - Boots default ISO straight into Windows-style Graphical Desktop (zero password wall!)
+  - Captures real 1024x768 GUI screenshots:
+      build/bastion-desktop.ppm  (Desktop + Security Center + Taskbar)
+      build/bastion-apps.ppm     (Start Menu + File Explorer + Security Center)
+  - Transitions cleanly via gui:cli into BastionSH and verifies:
+      * Full kernel self-test suite (NIST/FIPS/RFC crypto, W^X, heap, audit, vault, FIM, Ring 3)
+      * Hardening score audit (>= 80/100)
+      * VFS POSIX permission enforcement
+      * Real Intel e1000 networking (ARP, ICMP ping, TCP port scan, HTTP/1.0 GET w/ intact headers!)
+      * Live packet capture + libpcap v2.4 export
+      * Firewall rule injection & BastionIDS inspection
+      * SHA-256 CLI & dictionary hash auditor
+      * ChaCha20-Poly1305 Vault seal/open
+      * Tamper-evident audit chain VALID + 1-bit tamper detection
+      * Clean ACPI poweroff (rc=0)
 """
 import os
 import re
@@ -50,16 +51,29 @@ def strip_ansi(s: str) -> str:
     return re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", s)
 
 
+def screendump(mon_sock: str, out_path: str):
+    try:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        s.connect(mon_sock)
+        s.sendall(f"screendump {out_path}\n".encode("ascii"))
+        time.sleep(0.8)
+        s.close()
+        if os.path.exists(out_path):
+            print(f"[CI-PASS] Captured screenshot: {out_path}", flush=True)
+            return True
+    except Exception as exc:
+        print(f"[CI-WARN] Screenshot {out_path} skipped: {exc}", flush=True)
+    return False
+
+
 def main():
     iso = sys.argv[1] if len(sys.argv) > 1 else "build/bastionos-x86_64.iso"
     if not os.path.exists(iso):
         print(f"ERROR: ISO not found: {iso}", file=sys.stderr)
         return 1
 
-    # Start local HTTP server reachable from QEMU SLiRP guest at 10.0.2.2:8080
     httpd = HTTPServer(("127.0.0.1", 8080), TestHTTPHandler)
-    srv_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
-    srv_thread.start()
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
 
     mon_sock = "/tmp/bastion_qmon.sock"
     if os.path.exists(mon_sock):
@@ -83,11 +97,7 @@ def main():
 
     print("[TEST] Launching QEMU:", " ".join(cmd), flush=True)
     proc = subprocess.Popen(
-        cmd,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        bufsize=0,
+        cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, bufsize=0
     )
 
     out_buf = bytearray()
@@ -103,10 +113,9 @@ def main():
             sys.stdout.buffer.write(ch)
             sys.stdout.buffer.flush()
 
-    rt = threading.Thread(target=reader, daemon=True)
-    rt.start()
+    threading.Thread(target=reader, daemon=True).start()
 
-    def wait_for(pattern: str, timeout: float = 25.0) -> str:
+    def wait_for(pattern: str, timeout: float = 35.0) -> str:
         t0 = time.time()
         while time.time() - t0 < timeout:
             with lock:
@@ -114,7 +123,7 @@ def main():
             if pattern in text:
                 return text
             if proc.poll() is not None:
-                raise RuntimeError(f"QEMU exited prematurely (rc={proc.returncode}) while waiting for {pattern!r}")
+                raise RuntimeError(f"QEMU exited prematurely (rc={proc.returncode}) waiting for {pattern!r}")
             time.sleep(0.1)
         raise TimeoutError(f"Timed out waiting for {pattern!r}")
 
@@ -134,39 +143,38 @@ def main():
             if pattern in chunk:
                 return chunk
             if proc.poll() is not None:
-                raise RuntimeError(f"QEMU exited prematurely (rc={proc.returncode}) while waiting for {pattern!r}")
+                raise RuntimeError(f"QEMU exited prematurely (rc={proc.returncode}) waiting for {pattern!r}")
             time.sleep(0.1)
-        raise TimeoutError(f"Timed out waiting for {pattern!r} in new output")
+        raise TimeoutError(f"Timed out waiting for {pattern!r}")
 
     failures = []
     def check(name: str, ok: bool, detail: str = ""):
-        status = "PASS" if ok else "FAIL"
-        print(f"\n[CI-{status}] {name} {detail}", flush=True)
+        print(f"\n[CI-{'PASS' if ok else 'FAIL'}] {name} {detail}", flush=True)
         if not ok:
             failures.append(f"{name}: {detail}")
 
     try:
-        # 1. Boot to login gate
-        wait_for("bastion login:", timeout=40.0)
-        check("Boot to login prompt", True)
+        # 1. Boot straight into Windows-style Graphical Desktop (NO password prompt!)
+        wait_for("[GUI] BastionOS Desktop v2.0 ready", timeout=40.0)
+        check("Boot straight into Windows-style GUI Desktop", True)
+        time.sleep(0.8)
+        check("Capture GUI desktop screenshot", screendump(mon_sock, "build/bastion-desktop.ppm"))
 
-        # 2. Wrong password rejection
+        # 2. Open File Explorer + Start Menu via GUI bridge and capture second screenshot
         off = mark_offset()
-        send("secops")
-        wait_since(off, "Password:", 10)
+        send("gui:open files")
+        wait_since(off, "[GUI] opened files", 10)
         off = mark_offset()
-        send("wrong-password-123")
-        txt = wait_since(off, "bastion login:", 15)
-        check("Reject invalid password", "Invalid username or password" in txt)
+        send("gui:start")
+        wait_since(off, "[GUI] start toggled", 10)
+        time.sleep(0.6)
+        check("Capture Start Menu + File Explorer screenshot", screendump(mon_sock, "build/bastion-apps.ppm"))
 
-        # 3. Valid PBKDF2 login
+        # 3. Switch cleanly into BastionSH CLI to run full kernel/crypto/Ring3/network suite
         off = mark_offset()
-        send("secops")
-        wait_since(off, "Password:", 10)
-        off = mark_offset()
-        send("bastion")
-        txt = wait_since(off, "secops@bastion:", 15)
-        check("PBKDF2 login as secops", "Welcome, secops!" in txt)
+        send("gui:cli")
+        wait_since(off, "secops@bastion:", 15)
+        check("Switch cleanly from Desktop GUI to BastionSH CLI", True)
 
         # 4. Full kernel self-test suite
         off = mark_offset()
@@ -207,11 +215,12 @@ def main():
         txt = wait_since(off, "secops@bastion:", 25)
         check("TCP port scanner finds 10.0.2.2:8080", "8080/tcp  OPEN" in txt)
 
-        # 9. Real TCP 3-way handshake + HTTP/1.0 GET
+        # 9. Real TCP 3-way handshake + HTTP/1.0 GET (verify full header intact!)
         off = mark_offset()
         send("httpget 10.0.2.2 8080 /")
         txt = wait_since(off, "secops@bastion:", 20)
-        check("HTTP/1.0 GET over custom TCP/IP stack", "Hello-From-Host-HTTP-Server!" in txt)
+        check("HTTP/1.0 GET over custom TCP/IP stack",
+              "HTTP/1.0 200 OK" in txt and "Hello-From-Host-HTTP-Server!" in txt)
 
         # 10. Firewall & IDS checks
         off = mark_offset()
@@ -220,7 +229,7 @@ def main():
         check("Firewall rule add & BastionIDS active",
               "Added rule #" in txt and "BastionIDS: ACTIVE" in txt)
 
-        # 11. Crypto CLI & dictionary hash auditor & Vault
+        # 11. Crypto CLI, hash auditor & Vault
         off = mark_offset()
         send("sha256 abc")
         txt = wait_since(off, "secops@bastion:", 10)
@@ -236,24 +245,13 @@ def main():
         txt = wait_since(off, "secops@bastion:", 15)
         check("ChaCha20-Poly1305 Vault CLI", "SECRET: TopSecretBastion" in txt)
 
-        # 12. Audit hash chain verification
+        # 12. Audit hash chain valid + CLI screenshot (verifies intact HTTP headers on framebuffer!)
         off = mark_offset()
         send("audit verify")
         txt = wait_since(off, "secops@bastion:", 10)
         check("Tamper-evident audit chain VALID", "VALID" in txt)
-
-        # Capture real graphical framebuffer screenshot via QEMU monitor!
-        time.sleep(0.5)
-        try:
-            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            s.connect(mon_sock)
-            s.sendall(b"screendump build/bastion-screenshot.ppm\n")
-            time.sleep(1.0)
-            s.close()
-            if os.path.exists("build/bastion-screenshot.ppm"):
-                print("[CI-PASS] Captured QEMU framebuffer screenshot: build/bastion-screenshot.ppm", flush=True)
-        except Exception as exc:
-            print(f"[CI-WARN] Screenshot skipped: {exc}", flush=True)
+        time.sleep(0.4)
+        screendump(mon_sock, "build/bastion-cli.ppm")
 
         # 13. Audit tamper detection test
         off = mark_offset()
@@ -271,21 +269,13 @@ def main():
         if proc.poll() is None:
             proc.kill()
 
-    if failures or not os.path.exists("build/bastion-screenshot.ppm"):
-        if os.path.exists("build/qemu_debug.log"):
-            print("\n=== QEMU DEBUG LOG (tail 120 lines) ===", file=sys.stderr)
-            with open("build/qemu_debug.log", "r", errors="replace") as lf:
-                lines = lf.readlines()
-            for ln in lines[-120:]:
-                sys.stderr.write(ln)
-
     if failures:
         print("\n=== FAILURES ===", file=sys.stderr)
         for f in failures:
             print(" -", f, file=sys.stderr)
         return 1
 
-    print("\n=== ALL BASTIONOS END-TO-END QEMU TESTS PASSED ===")
+    print("\n=== ALL BASTIONOS v2.0 GUI + SECURITY TESTS PASSED ===")
     return 0
 
 

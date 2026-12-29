@@ -7,6 +7,7 @@
 #include <bastion/fs.h>
 #include <bastion/net.h>
 #include <bastion/sec.h>
+#include <bastion/gui.h>
 #include <bastion/string.h>
 
 extern char __kernel_virt_end[];
@@ -255,8 +256,12 @@ NORETURN void kernel_main(uint64_t magic, const mb2_info_t *mbi) {
         acpi_poweroff();
     }
 
-    bool autologin = cmdline_has("bastion.autologin=1");
-    shell_main(autologin);
+    if (cmdline_has("bastion.nogui=1") || !fb_is_active()) {
+        bool autologin = !cmdline_has("bastion.login=1");
+        shell_main(autologin);
+    } else {
+        desktop_main();
+    }
 
     for (;;) cpu_hlt();
 }

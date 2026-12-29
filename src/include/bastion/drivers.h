@@ -33,6 +33,26 @@ void fb_draw_char(int col, int row, char c, uint32_t fg, uint32_t bg);
 void fb_scroll_up(uint32_t bg);
 void fb_draw_cursor(int col, int row, uint32_t color);
 void fb_draw_status_bar(const char *left, const char *right);
+uint32_t *fb_raw_ptr(void);
+uint32_t  fb_pitch_pixels(void);
+
+/* PS/2 Mouse */
+typedef struct {
+    int  x;
+    int  y;
+    bool left;
+    bool right;
+    bool left_pressed;
+    bool left_released;
+    bool right_pressed;
+    bool moved;
+} mouse_state_t;
+
+void mouse_init(int max_w, int max_h);
+void mouse_get_state(mouse_state_t *out);
+void mouse_consume_events(void);
+bool mouse_has_event(void);
+bool mouse_is_present(void);
 
 /* Unified console */
 void console_init(const mb2_tag_fb_t *fb_tag, bool no_fb);

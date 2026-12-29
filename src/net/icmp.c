@@ -52,6 +52,14 @@ bool icmp_ping(uint32_t dst_ip, uint16_t seq, uint32_t timeout_ms, ping_result_t
     g_got_reply = false;
     g_wait_active = true;
 
+    /* Resolve ARP first so reported RTT reflects ICMP round-trip, not cold ARP lookup */
+    uint8_t mac_tmp[6];
+    uint32_t nh = ipv4_next_hop(dst_ip);
+    if (!arp_resolve(nh, mac_tmp, timeout_ms)) {
+        g_wait_active = false;
+        return false;
+    }
+
     uint64_t t0 = pit_uptime_ms();
     int rc = ipv4_tx(dst_ip, IP_PROTO_ICMP, pkt, sizeof(pkt));
     if (rc < 0) {

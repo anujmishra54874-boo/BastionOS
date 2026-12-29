@@ -1,88 +1,44 @@
 # BastionOS
 
 [![BastionOS CI](https://github.com/anujmishra54874-boo/BastionOS/actions/workflows/ci.yml/badge.svg)](https://github.com/anujmishra54874-boo/BastionOS/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/anujmishra54874-boo/BastionOS?color=10B981)](https://github.com/anujmishra54874-boo/BastionOS/releases/latest)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 [![Arch: x86_64](https://img.shields.io/badge/Arch-x86__64-00F5D4.svg)](#architecture)
 [![Zero Linux Code](https://img.shields.io/badge/Kernel-100%25%20From%20Scratch-50FA7B.svg)](#architecture)
 
-> **BastionOS v1.0.0 ("Ironclad")** is a **100% from-scratch, open-source x86_64 cybersecurity operating system** written in **freestanding C11 and NASM Assembly** — zero Linux code, zero external kernel libraries.
+> **BastionOS v2.0.0 ("Aegis Desktop")** is a **simple, Windows-style cybersecurity operating system built 100% from scratch** in **freestanding C11 and NASM Assembly** — zero Linux code, zero external kernel libraries.
 
-Built for learning, research, red/blue-team experimentation, and collaborative open-source OS development.
+Just boot the ISO and start clicking — **no command line or startup password required!**
 
----
-
-## Key Features
-
-### 1. From-Scratch x86_64 Higher-Half Kernel
-- **Multiboot2 Bootloader Trampoline**: 32-bit protected mode → 64-bit Long Mode higher-half (`0xFFFFFFFF80000000`), direct physical map (`0xFFFF800000000000`), dynamic uncacheable MMIO region (`0xFFFF900000000000`), dedicated kernel heap (`0xFFFFA00000000000`).
-- **Strict Hardware Security Mitigations**:
-  - `CR0.WP` (Kernel Write-Protect)
-  - `EFER.NXE` (No-Execute pages)
-  - `CR4.SMEP` (Supervisor Mode Execution Prevention — defeats `ret2usr`)
-  - `CR4.SMAP` (Supervisor Mode Access Prevention — `stac`/`clac` guarded `copy_from_user`/`copy_to_user`)
-  - `CR4.UMIP` (User-Mode Instruction Prevention)
-  - **Strict W^X** on kernel `.text` (RX), `.rodata` (R+NX), `.data`/`.bss` (RW+NX) by splitting 2 MiB huge pages into 4 KiB pages
-  - **Stack Canaries** (`-fstack-protector-strong`, seeded from RDRAND/CSPRNG with NUL low byte)
-  - **CVE-2012-0217 Mitigation** on `SYSRET` (canonical user RIP verification + RFLAGS sanitization)
-- **Hardened Memory Subsystem**: Bitmap Physical Memory Manager (zero-on-free to block cross-process leaks), 4-level paging VMM, hardened kernel heap (magic headers, tail redzone guard patterns, double-free blocking, `0xDE` poison-on-free).
-- **Real Ring 3 (CPL=3) Isolation & Capabilities**: ELF64 loader enforcing W^X (rejects `PF_W | PF_X`), isolated per-process PML4 page tables, unmapped stack guard pages, fast x86_64 `SYSCALL`/`SYSRET` + `int 0x80` ABI, irreversible capability dropping, and hardware exception containment.
-- **Hybrid Console & Hardware Drivers**: 1024×768 32-bit linear framebuffer console (built-in font, ANSI colors, live top status bar, 4 themes) with VGA 80×25 fallback and full COM1 serial mirror, PS/2 keyboard, PIT 1000 Hz timer, CMOS UTC RTC, PCI bus scanner, ACPI poweroff, and **Intel e1000 (82540EM) Gigabit NIC** driver with promiscuous capture mode.
-
-### 2. Custom From-Scratch TCP/IP Network Stack
-- **Ethernet II → ARP → IPv4 → ICMP / UDP / DNS / TCP / HTTP** — zero external libraries.
-- Integrated RX/TX security pipeline: **Packet Sniffer → BastionIDS → Firewall → Protocol Stack**.
-- Strict bounds & header-checksum validation on every incoming frame.
-
-### 3. Built-In Cybersecurity & Cryptography Suite
-- **Firewall (`fw`)**: L3/L4 allow/drop/log-drop rules with hit counters, default-deny mode, and hardened inbound defaults (blocks TCP/23, 135-139, 445, 3389).
-- **Intrusion Detection System (`ids`)**: Real-time detection for SYN scans, NULL/XMAS/FIN stealth scans, ARP spoofing, ICMP floods, IPv4 Land attacks, cleartext credential leaks, SQLi/XSS payloads, and x86 `0x90` NOP sleds.
-- **Packet Sniffer (`sniff`, `pcap`)**: Promiscuous capture with protocol/port filtering, hex+ASCII dump, and **libpcap v2.4 (`.pcap`) export** readable in Wireshark.
-- **Reconnaissance (`scan`, `arpscan`)**: TCP port scanner with service detection & banner grabbing, plus subnet ARP sweep.
-- **Tamper-Evident Audit Log (`audit`)**: SHA-256 hash-chained log of auth, capability denials, syscall blocks, firewall drops, IDS alerts, Ring 3 faults, and FIM alerts — `audit verify` proves integrity; `audit tampertest` proves 1-bit tamper detection.
-- **File Integrity Monitor (`fim`)**: SHA-256 baseline verification across critical `/etc` and `/bin` files.
-- **Encrypted Secret Vault (`vault`)**: Authenticated encryption using **ChaCha20-Poly1305 AEAD + PBKDF2-HMAC-SHA256**.
-- **From-Scratch Verified Crypto** (NIST/FIPS/RFC self-tested on boot):
-  - FIPS 180-4 **SHA-256** & **SHA-512**
-  - RFC 4231 **HMAC-SHA256** & RFC 7914 **PBKDF2-HMAC-SHA256**
-  - FIPS 197 **AES-256** (block + CTR)
-  - RFC 8439 **ChaCha20 + Poly1305 AEAD**
-  - ChaCha20 **CSPRNG** (RDSEED/RDRAND + TSC/RTC/keyboard/NIC jitter + fast key erasure)
-  - IEEE **CRC32**, **Base64**, constant-time `ct_memcmp`, `secure_zero`.
-- **Password & Hash Auditing (`pwstrength`, `hashaudit`)**: Entropy estimation, crack-time rating, and built-in dictionary SHA-256 auditor.
+![BastionOS v2.0 Desktop](https://github.com/anujmishra54874-boo/BastionOS/releases/download/v2.0.0/bastion-desktop.png)
 
 ---
 
-## Architecture
+## Easy to Use — Like Windows!
 
-```
-+-------------------------------------------------------------------+
-|  BastionSH (60+ commands, history, tab-complete, >, >>, ;)        |
-|  Ring 3 ELF64 Apps: /bin/hello  /bin/capdrop  /bin/fault          |
-+-------------------------------------------------------------------+
-|  SYSCALL/SYSRET + int 0x80 (CVE-2012-0217 safe, capability-gated) |
-+-------------+---------------+-------------------+-----------------+
-| Security    | Net Stack     | VFS               | Crypto Suite    |
-| Firewall    | HTTP / DNS    | ramfs + /proc     | SHA-256 / 512   |
-| BastionIDS  | TCP / UDP     | POSIX rwx + UID   | HMAC / PBKDF2   |
-| Sniffer/PCAP| ICMP / IPv4   | FIM SHA-256       | AES-256         |
-| Port Scan   | ARP / Eth II  | Vault AEAD        | ChaCha20-Poly   |
-| Audit Chain |               |                   | CSPRNG          |
-+-------------+---------------+-------------------+-----------------+
-| Kernel Core: Sched | Auth/RBAC | Caps | Hardened Heap | PMM | VMM |
-+-------------------------------------------------------------------+
-| Arch x86_64: Multiboot2 | GDT/TSS | IDT/IST | PIC/PIT | SMEP/SMAP |
-| Drivers:     FB 1024x768 | VGA | COM1 | PS/2 | PCI | RTC | e1000  |
-+-------------------------------------------------------------------+
-```
+When you turn on BastionOS, it opens straight into a **clean, familiar graphical desktop** with:
+- **Start Menu** (bottom-left) — every app explained in plain English, plus **Lock**, **Restart**, and **Shut Down**
+- **Bottom Taskbar & System Tray** — switch between open windows, see your **Firewall shield (`SAFE`/`OPEN`)**, **Network status**, and live **UTC Clock**
+- **Draggable, Minimizable, Closable Windows** with smooth double-buffered rendering and PS/2 mouse support
+- **8 Built-In Point-and-Click Apps**:
+  1. **Security Center** — Big shield dashboard, live security score bar, one-click Firewall / Threat Detector toggles, and a **Run Safety Check** button
+  2. **File Explorer** — Familiar folder sidebar (`Home`, `System`, `Logs`, `Security`, `Apps`, `SysInfo`), click folders to browse, click files to read in Notepad
+  3. **Network & Port Radar** — One-click **Test Connection (Ping)**, **Scan Gateway Ports**, and **Save Capture (`.pcap`)**
+  4. **Password & Secret Vault** — Visual password strength meter (red → green + crack time) and one-click ChaCha20-Poly1305 secret encryption
+  5. **Bastion Terminal** — Optional classic terminal inside a window with 60+ advanced cybersecurity commands
+  6. **Notepad** — Read and write files or save personal notes effortlessly
+  7. **Task Manager** — Live RAM usage bar, running tasks, and detected PCI hardware
+  8. **Settings** — Switch desktop themes (**Midnight Blue**, **Emerald**, **Slate**, **Amber**), lock screen, or switch to classic CLI mode
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/SECURITY_MODEL.md](docs/SECURITY_MODEL.md) for deep technical details.
+![BastionOS Start Menu and File Explorer](https://github.com/anujmishra54874-boo/BastionOS/releases/download/v2.0.0/bastion-apps.png)
 
 ---
 
-## Quick Start
+## Quick Start (Try It in 30 Seconds)
 
-### Option A: Download Prebuilt Bootable ISO
-Grab the latest `bastionos-x86_64.iso` from **GitHub Releases** or **Actions Artifacts**, then run it in QEMU:
+### Option A: Download the Ready-to-Boot ISO
+1. Download **`bastionos-x86_64.iso`** from the [Latest Release](https://github.com/anujmishra54874-boo/BastionOS/releases/latest).
+2. Boot it in **QEMU**, **VirtualBox**, **VMware**, or write it to a USB drive (hybrid BIOS + UEFI ISO):
 
 ```bash
 qemu-system-x86_64 \
@@ -94,53 +50,65 @@ qemu-system-x86_64 \
   -serial stdio -no-reboot
 ```
 
-It also boots cleanly in VirtualBox, VMware, Bochs, and on bare-metal x86_64 PCs (hybrid BIOS + UEFI ISO).
+> **No startup password required!** BastionOS opens directly to the desktop.
+>
+> <details>
+> <summary>Optional: Screen Lock & Advanced CLI Accounts</summary>
+> If you optionally click <b>Start → Lock</b> or boot into classic console mode with login enabled (`bastion.login=1`), the live-image starter user is `secops` (change anytime via `passwd` in Terminal). These accounts only exist inside the isolated live VM image and are never linked to your PC or GitHub account.
+> </details>
 
-### Default Live Accounts
-| User | Password | Role | Capabilities |
-|------|----------|------|--------------|
-| `secops` | `bastion` | Operator | Net Raw/Admin/Scan, Audit Read, IDS, User Exec, Crypto |
-| `analyst` | `analyst` | Analyst | Net Raw, Audit Read, User Exec, Crypto |
-| `guest` | `guest` | Restricted | Unprivileged (no security caps) |
-| `root` | `bastion-root` | Superadmin | All capabilities (`su root`) |
-
-*(Passwords are salted & hashed at boot via PBKDF2-HMAC-SHA256 with constant-time comparison and 5-attempt lockout.)*
-
-### Option B: Build From Source (Ubuntu/Debian/WSL)
+### Option B: Build From Source (Ubuntu / Debian / WSL)
 ```bash
 sudo apt-get install -y build-essential nasm grub-pc-bin grub-efi-amd64-bin \
   grub-common xorriso mtools dosfstools qemu-system-x86 python3 python3-pil
 make all
-make run        # Interactive graphical QEMU
-make test       # Automated end-to-end QEMU test suite
+make run        # Interactive graphical desktop in QEMU
+make test       # Automated GUI + Ring 3 + crypto + networking test suite
 ```
 
 ---
 
-## Try These Commands First
-```text
-help                       # Full command list
-selftest                   # Crypto, W^X, heap, audit, vault, FIM & Ring 3 tests
-hardening                  # Live kernel mitigation score (0-100)
-usertest                   # Run /bin/hello, /bin/capdrop, /bin/fault in Ring 3
-ifconfig                   # Inspect Intel e1000 NIC
-ping 10.0.2.2 3            # Real ICMP echo via custom IPv4 stack
-scan 10.0.2.2 1-100        # TCP port scan + banner grabbing
-fw status                  # Inspect firewall rules & hit counters
-ids status                 # Check real-time BastionIDS alerts
-audit verify               # Verify SHA-256 hash-chained audit log
-audit tampertest           # Prove 1-bit tampering is caught instantly
-vault seal /tmp/v pass msg # ChaCha20-Poly1305 encrypted secret storage
-theme matrix               # Switch console theme (cyber|matrix|amber|ocean)
+## Real Cybersecurity Power Under the Hood
+
+Every feature runs on **100% original freestanding C11 + x86_64 NASM code** (zero Linux kernel code):
+- **CPU & Memory Hardening (94/100 score)**: `CR0.WP`, `EFER.NXE`, `CR4.SMEP`, `CR4.SMAP`, strict kernel **W^X** (`text_viol=0 data_exec=0`), global CSPRNG-seeded **stack canaries**, hardened heap (magic headers, tail redzones, double-free blocking, `0xDE` poison-on-free), zero-on-free PMM, and **CVE-2012-0217** `SYSRET` canonical check
+- **Real Ring 3 (CPL=3) Isolation**: W^X ELF64 loader, isolated per-process PML4 page tables, unmapped stack guard pages, `SYSCALL`/`SYSRET` + `int 0x80` ABI, irreversible capability dropping, and trapped `#GP` fault containment
+- **Custom TCP/IP Stack (Intel e1000 Gigabit NIC)**: Ethernet II, ARP (with spoof detection), IPv4, ICMP (`ping`), UDP, DNS, stateful TCP (`scan`, `nc`, `httpget`)
+- **Inline Defense & Forensics**: L3/L4 Firewall, real-time BastionIDS (8 signatures), promiscuous packet sniffer + `libpcap v2.4` export, TCP port scanner, File Integrity Monitor (FIM), and SHA-256 hash-chained tamper-evident Audit Log
+- **Verified Cryptography (NIST/FIPS/RFC self-tested at boot)**: SHA-256, SHA-512, HMAC-SHA256, PBKDF2-HMAC-SHA256, AES-256, ChaCha20-Poly1305 AEAD, ChaCha20 CSPRNG, CRC32, Base64
+
+---
+
+## Architecture
+
 ```
++-------------------------------------------------------------------+
+|  Aegis Desktop (Windows-Style GUI, PS/2 Mouse, Taskbar, Start)    |
+|  8 Apps: Security | Files | Network | Vault | Term | Notes | ...  |
++-------------------------------------------------------------------+
+|  BastionSH (60+ CLI commands)  |  Ring 3 ELF64 (/bin/hello, ...)  |
++-------------------------------------------------------------------+
+|  SYSCALL/SYSRET + int 0x80 (CVE-2012-0217 safe, capability-gated) |
++-------------+---------------+-------------------+-----------------+
+| Security    | Net Stack     | VFS               | Crypto Suite    |
+| Firewall    | HTTP / DNS    | ramfs + /proc     | SHA-256 / 512   |
+| BastionIDS  | TCP / UDP     | FIM SHA-256       | HMAC / PBKDF2   |
+| Sniffer/PCAP| ICMP / IPv4   | Vault AEAD        | AES-256         |
+| Audit Chain | ARP / Eth II  | POSIX rwx + UID   | ChaCha20-Poly   |
++-------------+---------------+-------------------+-----------------+
+| Higher-Half x86_64 Kernel + 2D Compositor + PMM/VMM/W^X + Heap    |
+| Drivers: FB 1024x768 | PS/2 Mouse/Kbd | PCI | RTC | ACPI | e1000  |
++-------------------------------------------------------------------+
+```
+
+Deep docs: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) • [docs/SECURITY_MODEL.md](docs/SECURITY_MODEL.md) • [CHANGELOG.md](CHANGELOG.md) • [ROADMAP.md](ROADMAP.md)
 
 ---
 
 ## Contributing
-BastionOS is open source under **GPL-3.0**. Everyone is welcome to contribute drivers, filesystems, protocols, security tools, docs, and fuzz tests!
-- Read [CONTRIBUTING.md](CONTRIBUTING.md)
-- Check [ROADMAP.md](ROADMAP.md) for open milestones
-- Report security issues per [SECURITY.md](SECURITY.md)
+BastionOS is open source under **GPL-3.0**. Contributions of drivers, GUI polish, apps, protocols, tests, and docs are warmly welcome!
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+- Report security issues privately via [SECURITY.md](SECURITY.md)
 
 ## Disclaimer
-BastionOS's built-in reconnaissance tools (`scan`, `arpscan`, `sniff`, `hashaudit`) are provided strictly for **authorized security testing, defense, education, and research** on networks and systems you own or have explicit permission to assess.
+Built-in network analysis tools (`scan`, `arpscan`, `sniff`, `hashaudit`) are intended strictly for **authorized security testing, defense, education, and research**.

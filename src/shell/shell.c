@@ -200,8 +200,10 @@ static void cmd_fw(int argc, char **argv) {
             const char *act = (r->action == FW_ALLOW) ? "ALLOW" : (r->action == FW_LOG_DROP ? "LOG_DROP" : "DROP");
             const char *dir = (r->dir == FW_DIR_IN) ? "IN" : (r->dir == FW_DIR_OUT ? "OUT" : "ANY");
             const char *pr  = (r->proto == IP_PROTO_TCP) ? "TCP" : (r->proto == IP_PROTO_UDP ? "UDP" : (r->proto == IP_PROTO_ICMP ? "ICMP" : "ANY"));
-            kprintf("%-3d %-9s %-4s %-5s %u-%-6u %-6llu %s\n",
-                    i, act, dir, pr, r->dst_port_min, r->dst_port_max,
+            char pbuf[16];
+            snprintf(pbuf, sizeof(pbuf), "%u-%u", r->dst_port_min, r->dst_port_max);
+            kprintf("%-3d %-9s %-4s %-5s %-11s %-6llu %s\n",
+                    i, act, dir, pr, pbuf,
                     (unsigned long long)r->hits, r->comment);
         }
         return;
@@ -861,6 +863,10 @@ static void dispatch_single(char *line) {
         char tmp[512];
         ssize_t n = vfs_read_file("/proc/security", tmp, sizeof(tmp) - 1);
         if (n > 0) { tmp[n] = '\0'; console_puts(tmp); }
+    } else if (strcmp(cmd, "desktop") == 0 || strcmp(cmd, "gui") == 0) {
+        extern void desktop_main(void);
+        desktop_main();
+        return;
     } else if (strcmp(cmd, "logout") == 0) {
         /* Handled by caller */
         auth_switch_user("guest");
@@ -883,6 +889,12 @@ static void execute_line(char *line) {
         dispatch_single(seg);
         seg = strtok_r(NULL, ";", &save);
     }
+}
+
+void shell_exec_line(const char *cmd) {
+    char buf[SHELL_MAX_LINE];
+    strlcpy(buf, cmd, sizeof(buf));
+    execute_line(buf);
 }
 
 static void do_login(void) {

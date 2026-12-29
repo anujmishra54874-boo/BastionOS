@@ -42,7 +42,7 @@ void ramfs_populate_defaults(void) {
     seed_text("/etc/hostname", 0644, 0, 0, "bastion\n");
     seed_text("/etc/os-release", 0644, 0, 0,
               "NAME=\"BastionOS\"\n"
-              "VERSION=\"1.0.0 (Ironclad)\"\n"
+              "VERSION=\"2.0.0 (Aegis)\"\n"
               "ID=bastionos\n"
               "KERNEL=\"BastionKernel x86_64 (zero Linux code)\"\n"
               "LICENSE=\"GPL-3.0\"\n"
