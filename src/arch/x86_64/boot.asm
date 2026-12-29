@@ -85,6 +85,9 @@ _start:
     mov [mb_magic], eax
     mov [mb_addr], ebx
     mov esp, boot_stack_top
+    mov dx, 0x3F8
+    mov al, 'B'
+    out dx, al
 
     ; Zero .boot.bss (safe because esp is at top, wait: preserve stack below!)
     ; Clear only page tables (pml4_table .. boot_stack)
@@ -220,6 +223,10 @@ long_mode_start:
     mov gs, ax
     mov ss, ax
 
+    mov dx, 0x3F8
+    mov al, 'L'
+    out dx, al
+
     ; Fetch Multiboot2 args before dropping identity map
     mov edi, [mb_magic]
     mov esi, [mb_addr]
@@ -235,6 +242,10 @@ section .text align=16
 higher_half_entry:
     mov r12, rdi            ; Save magic
     mov r13, rsi            ; Save mbi physical pointer
+
+    mov dx, 0x3F8
+    mov al, 'H'
+    out dx, al
 
     ; Zero higher-half .bss section
     mov rdi, __bss_start
@@ -262,6 +273,9 @@ higher_half_entry:
     jz .no_mbi
     add rsi, rbx            ; Convert mbi physical -> direct map virtual
 .no_mbi:
+    mov dx, 0x3F8
+    mov al, 'K'
+    out dx, al
     call kernel_main
 
 .hang64:

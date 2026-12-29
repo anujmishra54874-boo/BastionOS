@@ -771,7 +771,8 @@ static void dispatch_single(char *line) {
         kprintf("%08x\n", crc32_compute(argv[1], strlen(argv[1])));
     } else if (strcmp(cmd, "rand") == 0) {
         size_t n = (argc >= 2) ? (size_t)atoi(argv[1]) : 16;
-        if (n < 1) n = 1; if (n > 64) n = 64;
+        if (n < 1) n = 1;
+        if (n > 64) n = 64;
         uint8_t buf[64]; char hx[130];
         csprng_bytes(buf, n); hex_encode(buf, n, hx);
         kprintf("%s\n", hx);

@@ -85,7 +85,7 @@ static void populate_meta(pkt_meta_t *m, const uint8_t *frame, size_t len, bool 
 
     const ipv4_hdr_t *ip = (const ipv4_hdr_t *)(frame + ETH_HDR_LEN);
     uint8_t ihl = (uint8_t)((ip->ver_ihl & 0x0F) * 4);
-    if (ihl < 20 || len < ETH_HDR_LEN + ihl) return;
+    if (ihl < 20 || len < (size_t)ETH_HDR_LEN + ihl) return;
 
     m->ip_ihl   = ihl;
     m->ip_proto = ip->proto;

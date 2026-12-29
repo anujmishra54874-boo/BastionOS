@@ -37,11 +37,12 @@ jobs:
       - name: Build BastionOS kernel & hybrid bootable ISO
         run: |
           make -j"$(nproc)" all
+          readelf -h -l build/bastion.elf
           sha256sum build/bastion.elf build/bastionos-x86_64.iso | tee build/SHA256SUMS.txt
 
       - name: Run full end-to-end QEMU boot, Ring 3, crypto & networking tests
         run: |
-          python3 tests/qemu_test.py build/bastionos-x86_64.iso
+          python3 tests/qemu_test.py build/bastionos-x86_64.iso || (tail -n 120 build/qemu_debug.log 2>/dev/null; exit 1)
 
       - name: Convert framebuffer screenshot to PNG
         if: always()

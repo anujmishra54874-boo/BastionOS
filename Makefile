@@ -23,7 +23,7 @@ BASE_CFLAGS := -std=gnu11 -m64 -ffreestanding -fno-builtin -fno-pie -fno-pic \
 KCFLAGS := $(BASE_CFLAGS) -fstack-protector-strong
 EARLY_CFLAGS := $(BASE_CFLAGS) -fno-stack-protector
 
-LDFLAGS := -m elf_x86_64 -T linker.ld -nostdlib -z max-page-size=0x1000 --no-warn-rwx-segments
+LDFLAGS := -m elf_x86_64 -T linker.ld -nostdlib -z max-page-size=0x1000 -z noexecstack --no-warn-rwx-segments
 ASFLAGS := -f elf64
 
 # User-space Ring 3 ELF64 binaries

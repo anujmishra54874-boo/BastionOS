@@ -1,4 +1,5 @@
 #include <bastion/net.h>
+#include <bastion/arch.h>
 #include <bastion/crypto.h>
 #include <bastion/drivers.h>
 #include <bastion/string.h>

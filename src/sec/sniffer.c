@@ -1,4 +1,5 @@
 #include <bastion/sec.h>
+#include <bastion/arch.h>
 #include <bastion/drivers.h>
 #include <bastion/fs.h>
 #include <bastion/mm.h>

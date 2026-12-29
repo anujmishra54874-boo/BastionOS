@@ -75,6 +75,8 @@ def main():
         "-display", "none",
         "-vga", "std",
         "-serial", "stdio",
+        "-d", "int,cpu_reset,guest_errors",
+        "-D", "build/qemu_debug.log",
         "-monitor", f"unix:{mon_sock},server,nowait",
         "-no-reboot",
     ]
@@ -268,6 +270,14 @@ def main():
         httpd.shutdown()
         if proc.poll() is None:
             proc.kill()
+
+    if failures or not os.path.exists("build/bastion-screenshot.ppm"):
+        if os.path.exists("build/qemu_debug.log"):
+            print("\n=== QEMU DEBUG LOG (tail 120 lines) ===", file=sys.stderr)
+            with open("build/qemu_debug.log", "r", errors="replace") as lf:
+                lines = lf.readlines()
+            for ln in lines[-120:]:
+                sys.stderr.write(ln)
 
     if failures:
         print("\n=== FAILURES ===", file=sys.stderr)
