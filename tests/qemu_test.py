@@ -43,7 +43,7 @@ class TestHTTPHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def log_message(self, format, *args):
-        pass
+        print(f"[HOST-HTTP] {format % args}", flush=True)
 
 
 def strip_ansi(s: str) -> str:
@@ -75,7 +75,7 @@ def main():
         "-display", "none",
         "-vga", "std",
         "-serial", "stdio",
-        "-d", "int,cpu_reset,guest_errors",
+        "-d", "cpu_reset,guest_errors",
         "-D", "build/qemu_debug.log",
         "-monitor", f"unix:{mon_sock},server,nowait",
         "-no-reboot",

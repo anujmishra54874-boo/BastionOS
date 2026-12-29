@@ -26,11 +26,17 @@ int http_get(uint32_t ip, const char *host, uint16_t port, const char *path,
     size_t total = 0;
     uint64_t deadline = pit_uptime_ms() + timeout_ms;
     while (total + 1 < resp_cap && pit_uptime_ms() < deadline) {
-        int n = tcp_recv(conn, resp_buf + total, resp_cap - 1 - total, 400);
+        int n = tcp_recv(conn, resp_buf + total, resp_cap - 1 - total, 1500);
         if (n <= 0) break;
         total += (size_t)n;
     }
     resp_buf[total] = '\0';
+    if (total == 0) {
+        int cnt = 0;
+        const tcp_conn_t *cs = tcp_get_conns(&cnt);
+        kprintf("[HTTP-DBG] conn=%d state=%d rx_len=%zu\n",
+                conn, (int)cs[conn].state, cs[conn].rx_len);
+    }
     tcp_close(conn);
     return (int)total;
 }

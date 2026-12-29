@@ -32,11 +32,11 @@ void sec_fim_init(void) {
 
 int sec_fim_baseline(void) {
     sec_fim_init();
-    uint8_t *buf = (uint8_t *)kmalloc(16384);
+    uint8_t *buf = (uint8_t *)kmalloc(65536);
     if (!buf) return -ENOMEM;
 
     for (size_t i = 0; i < ARRAY_LEN(g_fim_paths) && g_fim_count < FIM_MAX_FILES; i++) {
-        ssize_t n = vfs_read_file(g_fim_paths[i], buf, 16384);
+        ssize_t n = vfs_read_file(g_fim_paths[i], buf, 65536);
         if (n >= 0) {
             strlcpy(g_fim[g_fim_count].path, g_fim_paths[i], sizeof(g_fim[g_fim_count].path));
             sha256_hash(buf, (size_t)n, g_fim[g_fim_count].sha256);
@@ -50,13 +50,13 @@ int sec_fim_baseline(void) {
 }
 
 int sec_fim_verify(bool verbose) {
-    uint8_t *buf = (uint8_t *)kmalloc(16384);
+    uint8_t *buf = (uint8_t *)kmalloc(65536);
     if (!buf) return -ENOMEM;
     int mismatches = 0;
 
     for (int i = 0; i < g_fim_count; i++) {
         if (!g_fim[i].active) continue;
-        ssize_t n = vfs_read_file(g_fim[i].path, buf, 16384);
+        ssize_t n = vfs_read_file(g_fim[i].path, buf, 65536);
         if (n < 0) {
             mismatches++;
             audit_log(AUDIT_FIM_ALERT, auth_current_uid(), "FIM MISSING: %s", g_fim[i].path);

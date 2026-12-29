@@ -124,6 +124,7 @@ pid_t sched_spawn_user(const char *name, const uint8_t *elf_data, size_t elf_len
     uint64_t entry = 0;
     if (!elf64_load_into_space(elf_data, elf_len, &t->user_as, &entry, err, sizeof(err))) {
         vmm_destroy_user_space(&t->user_as);
+        klog(LOG_ERROR, "elf", "Rejected %s (len=%zu): %s", name ? name : "?", elf_len, err);
         audit_log(AUDIT_SYSCALL_DENY, uid, "ELF rejected: %s", err);
         irq_restore(flags);
         return -ENOEXEC;

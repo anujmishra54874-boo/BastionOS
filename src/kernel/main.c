@@ -94,40 +94,47 @@ bool kernel_selftest_all(bool verbose) {
     ok &= f_ok;
 
     /* 7. Ring 3 ELF64 execution, cap drop & fault isolation */
-    uint8_t elf_buf[8192];
-    ssize_t hlen = vfs_read_file("/bin/hello", elf_buf, sizeof(elf_buf));
+    uint8_t *elf_buf = (uint8_t *)kmalloc(65536);
+    ssize_t hlen = elf_buf ? vfs_read_file("/bin/hello", elf_buf, 65536) : -1;
     bool r3_ok = false;
     if (hlen > 0) {
         pid_t p1 = sched_spawn_user("hello", elf_buf, (size_t)hlen, 1000, 1000, CAP_EXEC_USER);
         int code = -1; bool faulted = false;
         if (p1 > 0 && sched_wait_pid(p1, &code, &faulted, 2000) == 0) {
             r3_ok = (code == 0 && !faulted);
+        } else if (verbose) {
+            kprintf("    (hello hlen=%zd pid=%d code=%d fault=%d)\n", hlen, p1, code, (int)faulted);
         }
     }
     if (verbose) kprintf("  [%s] Ring 3 ELF64 /bin/hello (SYSCALL/SYSRET)\n", r3_ok ? "PASS" : "FAIL");
     ok &= r3_ok;
 
-    ssize_t clen = vfs_read_file("/bin/capdrop", elf_buf, sizeof(elf_buf));
+    ssize_t clen = elf_buf ? vfs_read_file("/bin/capdrop", elf_buf, 65536) : -1;
     bool cd_ok = false;
     if (clen > 0) {
         pid_t p2 = sched_spawn_user("capdrop", elf_buf, (size_t)clen, 1000, 1000, CAP_AUDIT_ADMIN | CAP_EXEC_USER);
         int code = -1; bool faulted = false;
         if (p2 > 0 && sched_wait_pid(p2, &code, &faulted, 2000) == 0) {
             cd_ok = (code == 0 && !faulted);
+        } else if (verbose) {
+            kprintf("    (capdrop clen=%zd pid=%d code=%d fault=%d)\n", clen, p2, code, (int)faulted);
         }
     }
     if (verbose) kprintf("  [%s] Ring 3 Irreversible Capability Drop (/bin/capdrop)\n", cd_ok ? "PASS" : "FAIL");
     ok &= cd_ok;
 
-    ssize_t flen = vfs_read_file("/bin/fault", elf_buf, sizeof(elf_buf));
+    ssize_t flen = elf_buf ? vfs_read_file("/bin/fault", elf_buf, 65536) : -1;
     bool fl_ok = false;
     if (flen > 0) {
         pid_t p3 = sched_spawn_user("fault", elf_buf, (size_t)flen, 1000, 1000, CAP_EXEC_USER);
         int code = 0; bool faulted = false;
         if (p3 > 0 && sched_wait_pid(p3, &code, &faulted, 2000) == 0) {
             fl_ok = faulted; /* Must be caught & killed without crashing kernel */
+        } else if (verbose) {
+            kprintf("    (fault flen=%zd pid=%d code=%d fault=%d)\n", flen, p3, code, (int)faulted);
         }
     }
+    if (elf_buf) kfree(elf_buf);
     if (verbose) kprintf("  [%s] Ring 3 Fault Containment (/bin/fault #GP trapped)\n", fl_ok ? "PASS" : "FAIL");
     ok &= fl_ok;
 

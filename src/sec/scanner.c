@@ -35,18 +35,18 @@ int scan_tcp_range(uint32_t target_ip, uint16_t start_port, uint16_t end_port,
         int state = grab_banner ? -2 : tcp_syn_probe(target_ip, port, 180);
 
         if (grab_banner) {
-            int conn = tcp_connect(target_ip, port, 200);
+            int conn = tcp_connect(target_ip, port, 600);
             if (conn >= 0) {
                 scan_port_result_t *r = &results[found++];
                 memset(r, 0, sizeof(*r));
                 r->port = port;
                 r->open = true;
                 strlcpy(r->service, scan_service_name(port), sizeof(r->service));
-                int n = tcp_recv(conn, r->banner, sizeof(r->banner) - 1, 150);
+                int n = tcp_recv(conn, r->banner, sizeof(r->banner) - 1, 250);
                 if (n <= 0 && (port == 80 || port == 8080)) {
                     const char *probe = "HEAD / HTTP/1.0\r\nHost: target\r\n\r\n";
                     tcp_send(conn, probe, strlen(probe));
-                    n = tcp_recv(conn, r->banner, sizeof(r->banner) - 1, 200);
+                    n = tcp_recv(conn, r->banner, sizeof(r->banner) - 1, 400);
                 }
                 if (n > 0) {
                     for (int k = 0; k < n; k++) {

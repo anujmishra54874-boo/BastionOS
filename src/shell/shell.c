@@ -161,9 +161,9 @@ static void cmd_help(void) {
 
 static void run_user_elf(const char *path) {
     if (!require_cap(CAP_EXEC_USER, "exec")) return;
-    uint8_t *buf = (uint8_t *)kmalloc(16384);
+    uint8_t *buf = (uint8_t *)kmalloc(65536);
     if (!buf) { kprintf("OOM\n"); return; }
-    ssize_t n = vfs_read_file(path, buf, 16384);
+    ssize_t n = vfs_read_file(path, buf, 65536);
     if (n <= 0) {
         kprintf("exec: cannot read '%s'\n", path);
         kfree(buf);
