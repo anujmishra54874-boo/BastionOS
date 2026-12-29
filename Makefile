@@ -18,9 +18,9 @@ BASE_CFLAGS := -std=gnu11 -m64 -ffreestanding -fno-builtin -fno-pie -fno-pic \
                -fno-strict-aliasing -fno-common -fwrapv \
                -O2 -Wall -Wextra -Wno-unused-parameter -Isrc/include
 
-# Real kernel stack canary protection (-fstack-protector-strong)
+# Real kernel stack canary protection (-fstack-protector-strong with global guard for freestanding kernels)
 # Early boot/stack-guard files are compiled without stack protector.
-KCFLAGS := $(BASE_CFLAGS) -fstack-protector-strong
+KCFLAGS := $(BASE_CFLAGS) -fstack-protector-strong -mstack-protector-guard=global
 EARLY_CFLAGS := $(BASE_CFLAGS) -fno-stack-protector
 
 LDFLAGS := -m elf_x86_64 -T linker.ld -nostdlib -z max-page-size=0x1000 -z noexecstack --no-warn-rwx-segments
