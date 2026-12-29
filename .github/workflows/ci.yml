@@ -1,0 +1,71 @@
+name: BastionOS CI (Build + QEMU Security Tests)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout BastionOS
+        uses: actions/checkout@v4
+
+      - name: Install toolchain, GRUB (BIOS+UEFI), QEMU & image tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential nasm binutils gcc \
+            grub-pc-bin grub-efi-amd64-bin grub-common xorriso mtools dosfstools \
+            qemu-system-x86 ovmf python3 python3-pil
+
+      - name: Verify host toolchain versions
+        run: |
+          gcc --version | head -n 1
+          nasm -v
+          ld --version | head -n 1
+          qemu-system-x86_64 --version | head -n 1
+
+      - name: Build BastionOS kernel & hybrid bootable ISO
+        run: |
+          make -j"$(nproc)" all
+          sha256sum build/bastion.elf build/bastionos-x86_64.iso | tee build/SHA256SUMS.txt
+
+      - name: Run full end-to-end QEMU boot, Ring 3, crypto & networking tests
+        run: |
+          python3 tests/qemu_test.py build/bastionos-x86_64.iso
+
+      - name: Convert framebuffer screenshot to PNG
+        if: always()
+        run: |
+          if [ -f build/bastion-screenshot.ppm ]; then
+            python3 -c "from PIL import Image; Image.open('build/bastion-screenshot.ppm').save('build/bastion-screenshot.png')"
+            ls -lh build/bastion-screenshot.png
+          fi
+
+      - name: Upload bootable ISO, kernel & SHA256SUMS
+        uses: actions/upload-artifact@v4
+        with:
+          name: bastionos-x86_64-iso
+          path: |
+            build/bastionos-x86_64.iso
+            build/bastion.elf
+            build/SHA256SUMS.txt
+          retention-days: 30
+
+      - name: Upload real QEMU console screenshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bastionos-screenshot
+          path: build/bastion-screenshot.png
+          if-no-files-found: ignore
+          retention-days: 30

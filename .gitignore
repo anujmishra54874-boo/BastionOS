@@ -1,0 +1,9 @@
+build/
+*.o
+*.elf
+*.iso
+*.ppm
+*.png
+__pycache__/
+*.pyc
+.DS_Store

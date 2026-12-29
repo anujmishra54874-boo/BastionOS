@@ -1,0 +1,14 @@
+name: Feature Request
+description: Propose a new driver, protocol, security tool, or kernel improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Feature description & motivation
+    validations:
+      required: true
+  - type: textarea
+    id: design
+    attributes:
+      label: Proposed design / subsystem impact
