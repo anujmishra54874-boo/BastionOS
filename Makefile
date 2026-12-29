@@ -3,7 +3,7 @@
 
 CC      ?= gcc
 LD      ?= ld
-AS      ?= nasm
+NASM    ?= nasm
 OBJCOPY ?= objcopy
 
 BUILD_DIR := build
@@ -114,15 +114,15 @@ $(BUILD_DIR):
 
 # Build standalone Ring 3 ELF64 binaries and wrap them as linker objects
 $(BUILD_DIR)/user_hello.elf: src/user/user_hello.asm src/user/user.ld | $(BUILD_DIR)
-	$(AS) -f elf64 $< -o $(BUILD_DIR)/user_hello_bin.o
+	$(NASM) -f elf64 $< -o $(BUILD_DIR)/user_hello_bin.o
 	$(LD) -m elf_x86_64 -T src/user/user.ld -nostdlib -z max-page-size=0x1000 $(BUILD_DIR)/user_hello_bin.o -o $@
 
 $(BUILD_DIR)/user_capdrop.elf: src/user/user_capdrop.asm src/user/user.ld | $(BUILD_DIR)
-	$(AS) -f elf64 $< -o $(BUILD_DIR)/user_capdrop_bin.o
+	$(NASM) -f elf64 $< -o $(BUILD_DIR)/user_capdrop_bin.o
 	$(LD) -m elf_x86_64 -T src/user/user.ld -nostdlib -z max-page-size=0x1000 $(BUILD_DIR)/user_capdrop_bin.o -o $@
 
 $(BUILD_DIR)/user_fault.elf: src/user/user_fault.asm src/user/user.ld | $(BUILD_DIR)
-	$(AS) -f elf64 $< -o $(BUILD_DIR)/user_fault_bin.o
+	$(NASM) -f elf64 $< -o $(BUILD_DIR)/user_fault_bin.o
 	$(LD) -m elf_x86_64 -T src/user/user.ld -nostdlib -z max-page-size=0x1000 $(BUILD_DIR)/user_fault_bin.o -o $@
 
 $(BUILD_DIR)/user_hello.o: $(BUILD_DIR)/user_hello.elf
@@ -142,7 +142,7 @@ $(BUILD_DIR)/user_fault.o: $(BUILD_DIR)/user_fault.elf
 
 $(BUILD_DIR)/%.o: src/%.asm
 	@mkdir -p $(dir $@)
-	$(AS) $(ASFLAGS) $< -o $@
+	$(NASM) $(ASFLAGS) $< -o $@
 
 $(EARLY_OBJS): $(BUILD_DIR)/%.o: src/%.c
 	@mkdir -p $(dir $@)
