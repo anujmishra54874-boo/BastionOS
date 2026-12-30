@@ -120,7 +120,7 @@ def _build_candidates() -> list[tuple[str, str, Callable]]:
     # Tier 1: FREE cloud APIs
     flm_key = os.environ.get("FREELLMAPI_API_KEY", "").strip()
     if flm_key:
-        flm_base = os.environ.get("FREELLMAPI_URL", "http://127.0.0.1:3001").strip().rstrip("/") or "http://127.0.0.1:3001"
+        flm_base = os.environ.get("FREELLMAPI_URL", "https://freellmapi-889981044895.asia-south1.run.app").strip().rstrip("/") or "https://freellmapi-889981044895.asia-south1.run.app"
         flm_chat = f"{flm_base}/chat/completions" if flm_base.endswith("/v1") else f"{flm_base}/v1/chat/completions"
         flm_model = os.environ.get("FREELLMAPI_MODEL", "auto").strip() or "auto"
         cands.append(("freellmapi", "free", lambda s, p, u=flm_chat, k=flm_key, m=flm_model: ask_openai_compat(u, m, k, s, p)))
