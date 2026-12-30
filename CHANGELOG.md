@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.1.0] - 2026-12-30 ("Aegis AI")
+### Added
+- **In-kernel HTTP POST + JSON LLM Client (`src/net/http.c`, `src/net/llm.c`)**: safe JSON escaping, multi-provider reply parser (Bastion Bridge, Gemini Interactions API, Ollama, OpenAI-compatible), live security telemetry injection, volatile RAM-only optional session API key
+- **Bastion AI Assistant Desktop App**: 9th GUI app with provider pills (`Bridge`, `Ollama`, `OpenAI`), 1-click security prompt chips (`Am I safe?`, `Firewall tips`, `Password tips`, `What is IDS?`), rounded chat bubbles, and live latency status
+- **`ai` CLI Command**: `ai <question>`, `ai explain`, `ai status`, `ai mode`, `ai model`, `ai config`, `ai key`
+- **Zero-Dependency Host AI Bridge (`tools/bastion_ai_bridge.py`)**: loopback-only (`127.0.0.1:11435`) HTTPS proxy supporting Google Gemini Free API (`GEMINI_API_KEY`), Groq Free (`GROQ_API_KEY`), OpenRouter `:free` (`OPENROUTER_API_KEY`), local Ollama, and built-in offline helper
+- New `docs/AI_INTEGRATION.md`, `llm_selftest()` in kernel self-test suite, and automated end-to-end AI chat + screenshot CI test
+
+### Improved
+- Polished desktop wallpaper (removed rectangular glow edge) and crisp small Terminal icon strokes inside the Start Menu
+- Rearranged desktop shortcuts cleanly into a balanced 2×5 grid
+
 ## [2.0.0] - 2026-12-29 ("Aegis Desktop")
 ### Added
 - **Windows-Style Graphical Desktop (`src/gui/desktop.c`, `src/gui/gfx.c`)**: double-buffered 1024×768 32-bit compositor with smooth gradients, drop shadows, rounded windows, draggable titlebars, minimize/close buttons, bottom taskbar, Start Menu, live UTC clock, and 4 selectable themes

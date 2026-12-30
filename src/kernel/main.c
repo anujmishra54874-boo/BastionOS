@@ -94,6 +94,10 @@ bool kernel_selftest_all(bool verbose) {
                          f_ok ? "PASS" : "FAIL", fim_bad);
     ok &= f_ok;
 
+    /* 6b. LLM JSON encoder/decoder self-test */
+    bool ai_ok = llm_selftest(verbose);
+    ok &= ai_ok;
+
     /* 7. Ring 3 ELF64 execution, cap drop & fault isolation */
     uint8_t *elf_buf = (uint8_t *)kmalloc(65536);
     ssize_t hlen = elf_buf ? vfs_read_file("/bin/hello", elf_buf, 65536) : -1;

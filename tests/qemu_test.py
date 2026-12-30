@@ -1,23 +1,17 @@
 #!/usr/bin/env python3
-"""Automated QEMU end-to-end verification suite for BastionOS v2.0 (Aegis Desktop).
+"""Automated QEMU end-to-end verification suite for BastionOS v2.1 (Aegis AI).
 
 Tests:
-  - Boots default ISO straight into Windows-style Graphical Desktop (zero password wall!)
-  - Captures real 1024x768 GUI screenshots:
-      build/bastion-desktop.ppm  (Desktop + Security Center + Taskbar)
-      build/bastion-apps.ppm     (Start Menu + File Explorer + Security Center)
-  - Transitions cleanly via gui:cli into BastionSH and verifies:
-      * Full kernel self-test suite (NIST/FIPS/RFC crypto, W^X, heap, audit, vault, FIM, Ring 3)
-      * Hardening score audit (>= 80/100)
-      * VFS POSIX permission enforcement
-      * Real Intel e1000 networking (ARP, ICMP ping, TCP port scan, HTTP/1.0 GET w/ intact headers!)
-      * Live packet capture + libpcap v2.4 export
-      * Firewall rule injection & BastionIDS inspection
-      * SHA-256 CLI & dictionary hash auditor
-      * ChaCha20-Poly1305 Vault seal/open
-      * Tamper-evident audit chain VALID + 1-bit tamper detection
-      * Clean ACPI poweroff (rc=0)
+  - Boots straight into Windows-style GUI Desktop (zero password wall)
+  - Starts real Bastion Free LLM Bridge on 127.0.0.1:11435 (reachable at 10.0.2.2:11435)
+  - Captures real 1024x768 screenshots:
+      build/bastion-desktop.ppm  (Desktop + 9 icons + Security Center)
+      build/bastion-ai.ppm       (Live Bastion AI chat window + real HTTP POST reply!)
+      build/bastion-apps.ppm     (Start Menu + File Explorer)
+      build/bastion-cli.ppm      (CLI suite + intact HTTP headers)
+  - Runs full kernel/crypto/W^X/heap/audit/vault/FIM/Ring3/LLM/networking test suite
 """
+import importlib.util
 import os
 import re
 import socket
@@ -47,6 +41,16 @@ class TestHTTPHandler(BaseHTTPRequestHandler):
         print(f"[HOST-HTTP] {format % args}", flush=True)
 
 
+def start_ai_bridge():
+    bridge_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "tools", "bastion_ai_bridge.py")
+    spec = importlib.util.spec_from_file_location("bastion_ai_bridge", bridge_path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    srv = HTTPServer(("127.0.0.1", 11435), mod.BridgeHandler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv
+
+
 def strip_ansi(s: str) -> str:
     return re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", s)
 
@@ -74,6 +78,7 @@ def main():
 
     httpd = HTTPServer(("127.0.0.1", 8080), TestHTTPHandler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    ai_srv = start_ai_bridge()
 
     mon_sock = "/tmp/bastion_qmon.sock"
     if os.path.exists(mon_sock):
@@ -154,13 +159,20 @@ def main():
             failures.append(f"{name}: {detail}")
 
     try:
-        # 1. Boot straight into Windows-style Graphical Desktop (NO password prompt!)
-        wait_for("[GUI] BastionOS Desktop v2.0 ready", timeout=40.0)
+        # 1. Boot straight into Windows-style Desktop
+        wait_for("[GUI] BastionOS Desktop v2.1 ready", timeout=40.0)
         check("Boot straight into Windows-style GUI Desktop", True)
-        time.sleep(0.8)
+        time.sleep(0.6)
         check("Capture GUI desktop screenshot", screendump(mon_sock, "build/bastion-desktop.ppm"))
 
-        # 2. Open File Explorer + Start Menu via GUI bridge and capture second screenshot
+        # 2. Live Free LLM API chat in Bastion AI window
+        off = mark_offset()
+        send("gui:ai Am I safe right now?")
+        wait_since(off, "[GUI] ai replied", 20)
+        time.sleep(0.6)
+        check("Capture Bastion AI live chat screenshot", screendump(mon_sock, "build/bastion-ai.ppm"))
+
+        # 3. File Explorer + Start Menu screenshot
         off = mark_offset()
         send("gui:open files")
         wait_since(off, "[GUI] opened files", 10)
@@ -170,20 +182,27 @@ def main():
         time.sleep(0.6)
         check("Capture Start Menu + File Explorer screenshot", screendump(mon_sock, "build/bastion-apps.ppm"))
 
-        # 3. Switch cleanly into BastionSH CLI to run full kernel/crypto/Ring3/network suite
+        # 4. Switch cleanly to BastionSH CLI
         off = mark_offset()
         send("gui:cli")
         wait_since(off, "secops@bastion:", 15)
         check("Switch cleanly from Desktop GUI to BastionSH CLI", True)
 
-        # 4. Full kernel self-test suite
+        # 5. Full kernel self-test suite (incl. LLM JSON tests)
         off = mark_offset()
         send("selftest")
         txt = wait_since(off, "secops@bastion:", 30)
-        check("Kernel selftest suite (crypto/W^X/heap/audit/vault/FIM/Ring3)",
+        check("Kernel selftest suite (crypto/W^X/heap/audit/vault/FIM/LLM/Ring3)",
               "SELFTEST RESULT: ALL PASSED" in txt)
 
-        # 5. Hardening report
+        # 6. CLI Free LLM API end-to-end test over custom TCP/IP HTTP POST
+        off = mark_offset()
+        send("ai explain")
+        txt = wait_since(off, "secops@bastion:", 20)
+        check("Bastion AI CLI HTTP POST + JSON reply",
+              "Bastion AI:" in txt and "BastionOS" in txt)
+
+        # 7. Hardening score
         off = mark_offset()
         send("hardening")
         txt = wait_since(off, "secops@bastion:", 15)
@@ -191,13 +210,13 @@ def main():
         score = int(m.group(1)) if m else 0
         check("Kernel hardening score >= 80", score >= 80, f"(score={score}/100)")
 
-        # 6. VFS permission denial on /root/classified.txt
+        # 8. VFS permission denial
         off = mark_offset()
         send("cat /root/classified.txt")
         txt = wait_since(off, "secops@bastion:", 10)
         check("VFS blocks secops from reading /root/classified.txt", "Permission denied" in txt)
 
-        # 7. Network stack: ifconfig, sniff, ICMP ping, pcap export
+        # 9. Intel e1000, ICMP ping, pcap, TCP scan, HTTP GET
         off = mark_offset()
         send("ifconfig")
         txt = wait_since(off, "secops@bastion:", 10)
@@ -209,27 +228,24 @@ def main():
         check("ICMP ping to 10.0.2.2 + libpcap export",
               ("2/2 received" in txt or "1/2 received" in txt) and "libpcap v2.4" in txt)
 
-        # 8. TCP Port Scanner against host test HTTP server
         off = mark_offset()
         send("scan 10.0.2.2 8079-8081")
         txt = wait_since(off, "secops@bastion:", 25)
         check("TCP port scanner finds 10.0.2.2:8080", "8080/tcp  OPEN" in txt)
 
-        # 9. Real TCP 3-way handshake + HTTP/1.0 GET (verify full header intact!)
         off = mark_offset()
         send("httpget 10.0.2.2 8080 /")
         txt = wait_since(off, "secops@bastion:", 20)
         check("HTTP/1.0 GET over custom TCP/IP stack",
               "HTTP/1.0 200 OK" in txt and "Hello-From-Host-HTTP-Server!" in txt)
 
-        # 10. Firewall & IDS checks
+        # 10. Firewall, IDS, Crypto, Hash Auditor, Vault, Audit Chain
         off = mark_offset()
         send("fw block tcp 9999 out; fw status; ids status")
         txt = wait_since(off, "secops@bastion:", 15)
         check("Firewall rule add & BastionIDS active",
               "Added rule #" in txt and "BastionIDS: ACTIVE" in txt)
 
-        # 11. Crypto CLI, hash auditor & Vault
         off = mark_offset()
         send("sha256 abc")
         txt = wait_since(off, "secops@bastion:", 10)
@@ -245,7 +261,6 @@ def main():
         txt = wait_since(off, "secops@bastion:", 15)
         check("ChaCha20-Poly1305 Vault CLI", "SECRET: TopSecretBastion" in txt)
 
-        # 12. Audit hash chain valid + CLI screenshot (verifies intact HTTP headers on framebuffer!)
         off = mark_offset()
         send("audit verify")
         txt = wait_since(off, "secops@bastion:", 10)
@@ -253,19 +268,18 @@ def main():
         time.sleep(0.4)
         screendump(mon_sock, "build/bastion-cli.ppm")
 
-        # 13. Audit tamper detection test
         off = mark_offset()
         send("audit tampertest")
         txt = wait_since(off, "secops@bastion:", 10)
         check("Tamper-evident audit chain detects 1-bit modification", "TAMPER DETECTED!" in txt)
 
-        # 14. Clean ACPI shutdown
         send("poweroff")
         proc.wait(timeout=10)
         check("Clean ACPI poweroff", proc.returncode == 0, f"(rc={proc.returncode})")
 
     finally:
         httpd.shutdown()
+        ai_srv.shutdown()
         if proc.poll() is None:
             proc.kill()
 
@@ -275,7 +289,7 @@ def main():
             print(" -", f, file=sys.stderr)
         return 1
 
-    print("\n=== ALL BASTIONOS v2.0 GUI + SECURITY TESTS PASSED ===")
+    print("\n=== ALL BASTIONOS v2.1 AI + GUI + SECURITY TESTS PASSED ===")
     return 0
 
 

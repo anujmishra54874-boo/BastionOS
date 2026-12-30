@@ -93,6 +93,7 @@ C_SRCS := \
 	src/net/dns.c \
 	src/net/tcp.c \
 	src/net/http.c \
+	src/net/llm.c \
 	src/sec/firewall.c \
 	src/sec/ids.c \
 	src/sec/sniffer.c \

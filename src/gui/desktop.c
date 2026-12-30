@@ -13,10 +13,11 @@ extern void shell_exec_line(const char *cmd);
 
 #define TASKBAR_H 44
 #define TITLE_H   32
-#define MAX_WINS  8
+#define MAX_WINS  9
 
 typedef enum {
     APP_SECURITY = 0,
+    APP_AI,
     APP_FILES,
     APP_NETWORK,
     APP_VAULT,
@@ -39,6 +40,7 @@ typedef struct {
 
 static const app_meta_t g_apps[APP_COUNT] = {
     { "Bastion Security Center", "Security",  "Check safety & firewall",    ICON_SHIELD,   0x10B981, 0x34D399, 250, 56, 690, 540 },
+    { "Bastion AI Assistant",    "AI Chat",   "Ask free LLM (Gemini/Ollama)",ICON_AI,      0xA78BFA, 0x38BDF8, 240, 54, 716, 548 },
     { "File Explorer",           "Files",     "Browse folders & files",     ICON_FOLDER,   0xF59E0B, 0xFBBF24, 220, 82, 700, 490 },
     { "Network & Port Radar",    "Network",   "Test internet & scan ports", ICON_NETWORK,  0x38BDF8, 0x7DD3FC, 260, 96, 660, 470 },
     { "Password & Secret Vault", "Vault",     "Check strength & lock notes",ICON_LOCK,     0xA78BFA, 0xC4B5FD, 280, 90, 620, 470 },
@@ -120,6 +122,17 @@ static char g_term_in[96] = "";
 static char g_note_path[VFS_PATH_MAX] = "/home/secops/README.txt";
 static char g_note_text[2048] = "";
 static char g_note_status[64] = "";
+
+/* AI Assistant state */
+#define AI_MAX_MSGS 6
+typedef struct {
+    bool is_user;
+    char text[220];
+} ai_msg_t;
+static ai_msg_t g_ai_msgs[AI_MAX_MSGS];
+static int      g_ai_count = 0;
+static char     g_ai_in[96] = "";
+static char     g_ai_status[72] = "Ready — uses free LLM bridge (Gemini/Groq/OpenRouter) or Ollama.";
 
 /* Lock screen state */
 static char g_lock_pw[48] = "";
@@ -268,18 +281,15 @@ static void draw_button(int x, int y, int w, int h, const char *label, uint32_t 
 static void draw_wallpaper(const dt_palette_t *p) {
     int W = gfx_width(), H = gfx_height();
     gfx_gradient_v(0, 0, W, H, p->bg_top, p->bg_bot);
-    /* Soft Windows-11-style radial glow orb in center */
-    gfx_fill_rect_alpha(180, 120, 660, 460, p->glow, 32);
-    gfx_fill_rect_alpha(300, 180, 420, 340, p->accent, 22);
-    /* Subtle watermark emblem in lower-right background */
+    /* Subtle smooth glow watermark (no sharp rectangular box edges!) */
     gfx_draw_icon(W - 180, H - 220, 128, ICON_SHIELD, p->glow, p->accent);
 }
 
 static void icon_pos(int idx, int *x, int *y) {
-    int col = idx / 4;
-    int row = idx % 4;
-    *x = 22 + col * 98;
-    *y = 24 + row * 98;
+    int col = idx / 5;
+    int row = idx % 5;
+    *x = 20 + col * 94;
+    *y = 20 + row * 82;
 }
 
 static void draw_desktop_icons(const dt_palette_t *p) {
@@ -287,13 +297,13 @@ static void draw_desktop_icons(const dt_palette_t *p) {
         int x, y;
         icon_pos(i, &x, &y);
         if (i == g_sel_icon) {
-            gfx_fill_rect_alpha(x - 6, y - 6, 84, 86, p->accent, 55);
-            gfx_round_rect_outline(x - 6, y - 6, 84, 86, 6, p->accent);
+            gfx_fill_rect_alpha(x - 6, y - 4, 80, 74, p->accent, 55);
+            gfx_round_rect_outline(x - 6, y - 4, 80, 74, 6, p->accent);
         }
-        gfx_draw_icon(x + 14, y + 4, 44, g_apps[i].icon, g_apps[i].primary, g_apps[i].accent);
+        gfx_draw_icon(x + 15, y + 4, 38, g_apps[i].icon, g_apps[i].primary, g_apps[i].accent);
         int lw = (int)strlen(g_apps[i].short_label) * 8;
-        int tx = x + (72 - lw) / 2;
-        gfx_text_shadow(tx, y + 58, g_apps[i].short_label, 0xFFFFFF, 1);
+        int tx = x + (68 - lw) / 2;
+        gfx_text_shadow(tx, y + 50, g_apps[i].short_label, 0xFFFFFF, 1);
     }
 }
 
@@ -592,6 +602,95 @@ static void draw_app_settings(const win_t *w, const dt_palette_t *p) {
     draw_button(x + 226, y, 190, 38, "Lock Screen Now", 0x7C3AED, 0xFFFFFF);
 }
 
+static void render_desktop(void);
+
+static void ai_push_msg(bool is_user, const char *text) {
+    if (g_ai_count < AI_MAX_MSGS) {
+        g_ai_msgs[g_ai_count].is_user = is_user;
+        strlcpy(g_ai_msgs[g_ai_count].text, text, 220);
+        g_ai_count++;
+    } else {
+        for (int i = 1; i < AI_MAX_MSGS; i++) g_ai_msgs[i - 1] = g_ai_msgs[i];
+        g_ai_msgs[AI_MAX_MSGS - 1].is_user = is_user;
+        strlcpy(g_ai_msgs[AI_MAX_MSGS - 1].text, text, 220);
+    }
+}
+
+static void ai_send_prompt(const char *prompt, bool include_ctx) {
+    if (!prompt || !prompt[0]) return;
+    ai_push_msg(true, prompt);
+    strlcpy(g_ai_status, "Contacting free LLM API...", sizeof(g_ai_status));
+    render_desktop();
+
+    char reply[512];
+    int rc = llm_ask(prompt, include_ctx, reply, sizeof(reply));
+    llm_config_t st;
+    llm_get_status(&st);
+    if (rc > 0) {
+        ai_push_msg(false, reply);
+        snprintf(g_ai_status, sizeof(g_ai_status), "Connected | %s | %u ms", st.model, st.last_latency_ms);
+    } else {
+        ai_push_msg(false, "AI bridge offline. Run: python3 tools/bastion_ai_bridge.py (or start Ollama).");
+        snprintf(g_ai_status, sizeof(g_ai_status), "Offline (%s) — free bridge port 11435 or Ollama 11434", st.last_error);
+    }
+    g_dirty = true;
+}
+
+static void draw_app_ai(const win_t *w, const dt_palette_t *p) {
+    int x = w->x + 18, y = w->y + TITLE_H + 12, cw = w->w - 36;
+    llm_config_t st;
+    llm_get_status(&st);
+
+    /* Provider bar */
+    gfx_round_rect(x, y, cw, 38, 7, p->panel2);
+    gfx_circle(x + 18, y + 19, 6, st.last_ok ? 0x10B981 : 0xF59E0B);
+    char ptxt[64];
+    snprintf(ptxt, sizeof(ptxt), "Free LLM: %s:%u (%s)", st.host, st.port, st.model);
+    gfx_text_clipped(x + 32, y + 15, ptxt, 0xE2E8F0, 1, 44);
+
+    draw_button(x + cw - 246, y + 5, 76, 28, "Bridge", st.mode == LLM_MODE_BRIDGE ? 0x7C3AED : 0x334155, 0xFFFFFF);
+    draw_button(x + cw - 164, y + 5, 76, 28, "Ollama", st.mode == LLM_MODE_OLLAMA ? 0x059669 : 0x334155, 0xFFFFFF);
+    draw_button(x + cw - 82,  y + 5, 76, 28, "OpenAI", st.mode == LLM_MODE_OPENAI ? 0x2563EB : 0x334155, 0xFFFFFF);
+
+    /* Quick prompt chips */
+    y += 46;
+    draw_button(x,       y, 130, 28, "Am I safe?",    0x1E3A5F, 0x7DD3FC);
+    draw_button(x + 138, y, 146, 28, "Firewall tips", 0x1E3A5F, 0x7DD3FC);
+    draw_button(x + 292, y, 146, 28, "Password tips", 0x1E3A5F, 0x7DD3FC);
+    draw_button(x + 446, y, 126, 28, "What is IDS?",  0x1E3A5F, 0x7DD3FC);
+    draw_button(x + 580, y, 100, 28, "Clear",         0x334155, 0xFFFFFF);
+
+    /* Chat bubbles */
+    y += 38;
+    int chat_h = 336;
+    gfx_round_rect(x, y, cw, chat_h, 8, 0x091322);
+    int cy = y + 10;
+    for (int i = 0; i < g_ai_count && cy + 44 < y + chat_h; i++) {
+        const ai_msg_t *m = &g_ai_msgs[i];
+        int bx = m->is_user ? (x + 120) : (x + 14);
+        int bw = cw - 134;
+        uint32_t bg = m->is_user ? 0x1D4ED8 : 0x132A3E;
+        uint32_t fg = m->is_user ? 0xFFFFFF : 0xD1FAE5;
+        gfx_round_rect(bx, cy, bw, 46, 8, bg);
+        gfx_text(bx + 12, cy + 7, m->is_user ? "You" : "Bastion AI", m->is_user ? 0xBFDBFE : 0x34D399, 1);
+        gfx_text_clipped(bx + 12, cy + 20, m->text, fg, 1, 64);
+        if (strlen(m->text) > 64) {
+            gfx_text_clipped(bx + 12, cy + 32, m->text + 64, fg, 1, 64);
+        }
+        cy += 54;
+    }
+
+    /* Input row */
+    y += chat_h + 10;
+    gfx_round_rect(x, y, cw - 102, 34, 6, 0x0F172A);
+    gfx_round_rect_outline(x, y, cw - 102, 34, 6, 0xA78BFA);
+    gfx_text_clipped(x + 12, y + 13, g_ai_in[0] ? g_ai_in : "Ask anything about security or BastionOS...",
+                     g_ai_in[0] ? 0xFFFFFF : p->muted, 1, 66);
+    draw_button(x + cw - 92, y, 92, 34, "Send", 0x7C3AED, 0xFFFFFF);
+
+    gfx_text_clipped(x, y + 42, g_ai_status, p->muted, 1, 80);
+}
+
 static void draw_window(const win_t *w, bool focused, const dt_palette_t *p) {
     if (!w->open || w->minimized) return;
     const app_meta_t *m = &g_apps[w->app];
@@ -612,6 +711,7 @@ static void draw_window(const win_t *w, bool focused, const dt_palette_t *p) {
 
     switch (w->app) {
         case APP_SECURITY: draw_app_security(w, p); break;
+        case APP_AI:       draw_app_ai(w, p); break;
         case APP_FILES:    draw_app_files(w, p); break;
         case APP_NETWORK:  draw_app_network(w, p); break;
         case APP_VAULT:    draw_app_vault(w, p); break;
@@ -625,22 +725,21 @@ static void draw_window(const win_t *w, bool focused, const dt_palette_t *p) {
 
 static void draw_start_menu(const dt_palette_t *p) {
     if (!g_start_open) return;
-    int sx = 8, sy = gfx_height() - TASKBAR_H - 418, sw = 390, sh = 410;
+    int sx = 8, sy = gfx_height() - TASKBAR_H - 446, sw = 396, sh = 438;
     gfx_shadow(sx, sy, sw, sh, 10);
     gfx_round_rect(sx, sy, sw, sh, 12, p->panel);
     gfx_round_rect_outline(sx, sy, sw, sh, 12, p->accent);
 
     gfx_draw_icon(sx + 18, sy + 14, 32, ICON_SHIELD, 0x10B981, 0x34D399);
-    gfx_text(sx + 58, sy + 16, "BastionOS v2.0", 0xFFFFFF, 1);
-    gfx_text(sx + 58, sy + 32, "Simple, Safe Cybersecurity OS", p->muted, 1);
+    gfx_text(sx + 58, sy + 16, "BastionOS v2.1", 0xFFFFFF, 1);
+    gfx_text(sx + 58, sy + 32, "Simple, Safe Cybersecurity OS + AI", p->muted, 1);
     gfx_fill_rect(sx + 16, sy + 56, sw - 32, 1, p->border);
 
     for (int i = 0; i < APP_COUNT; i++) {
-        int row = i;
-        int iy = sy + 64 + row * 36;
-        gfx_draw_icon(sx + 20, iy + 6, 20, g_apps[i].icon, g_apps[i].primary, g_apps[i].accent);
-        gfx_text(sx + 50, iy + 5, g_apps[i].title, 0xF8FAFC, 1);
-        gfx_text(sx + 50, iy + 18, g_apps[i].subtitle, p->muted, 1);
+        int iy = sy + 62 + i * 35;
+        gfx_draw_icon(sx + 20, iy + 5, 22, g_apps[i].icon, g_apps[i].primary, g_apps[i].accent);
+        gfx_text(sx + 52, iy + 4, g_apps[i].title, 0xF8FAFC, 1);
+        gfx_text(sx + 52, iy + 17, g_apps[i].subtitle, p->muted, 1);
     }
 
     int by = sy + sh - 52;
@@ -764,6 +863,19 @@ static void handle_app_click(win_t *w, int mx, int my) {
             action_run_security_check();
         } else if (hit(mx, my, x + 504, y, 146, 36)) {
             open_app(APP_FILES);
+        }
+    } else if (w->app == APP_AI) {
+        int x = w->x + 18, y = w->y + TITLE_H + 12, cw = w->w - 36;
+        if (hit(mx, my, x + cw - 246, y + 5, 76, 28)) { llm_set_mode(LLM_MODE_BRIDGE); strlcpy(g_ai_status, "Mode: Bridge (Gemini/Groq/OpenRouter/Ollama)", sizeof(g_ai_status)); }
+        else if (hit(mx, my, x + cw - 164, y + 5, 76, 28)) { llm_set_mode(LLM_MODE_OLLAMA); strlcpy(g_ai_status, "Mode: Ollama local HTTP (10.0.2.2:11434)", sizeof(g_ai_status)); }
+        else if (hit(mx, my, x + cw - 82, y + 5, 76, 28)) { llm_set_mode(LLM_MODE_OPENAI); strlcpy(g_ai_status, "Mode: OpenAI-compatible (10.0.2.2:1234)", sizeof(g_ai_status)); }
+        else if (hit(mx, my, x, y + 46, 130, 28))       ai_send_prompt("Am I safe right now?", true);
+        else if (hit(mx, my, x + 138, y + 46, 146, 28)) ai_send_prompt("Explain my firewall rules simply", true);
+        else if (hit(mx, my, x + 292, y + 46, 146, 28)) ai_send_prompt("How do I pick a strong password?", false);
+        else if (hit(mx, my, x + 446, y + 46, 126, 28)) ai_send_prompt("What is BastionIDS?", true);
+        else if (hit(mx, my, x + 580, y + 46, 100, 28)) { g_ai_count = 0; ai_push_msg(false, "Chat cleared. Ask me anything!"); }
+        else if (hit(mx, my, x + cw - 92, y + 430, 92, 34)) {
+            if (g_ai_in[0]) { char q[96]; strlcpy(q, g_ai_in, sizeof(q)); g_ai_in[0] = '\0'; ai_send_prompt(q, true); }
         }
     } else if (w->app == APP_FILES) {
         int x = w->x + 14, y = w->y + TITLE_H + 12;
@@ -908,10 +1020,10 @@ static void handle_left_click(int mx, int my) {
 
     /* Start menu clicks */
     if (g_start_open) {
-        int sx = 8, sy = H - TASKBAR_H - 418, sw = 390, sh = 410;
+        int sx = 8, sy = H - TASKBAR_H - 446, sw = 396, sh = 438;
         if (hit(mx, my, sx, sy, sw, sh)) {
             for (int i = 0; i < APP_COUNT; i++) {
-                if (hit(mx, my, sx + 12, sy + 64 + i * 36, sw - 24, 34)) {
+                if (hit(mx, my, sx + 12, sy + 62 + i * 35, sw - 24, 33)) {
                     open_app((app_id_t)i);
                     return;
                 }
@@ -951,12 +1063,12 @@ static void handle_left_click(int mx, int my) {
         }
     }
 
-    /* Desktop icon clicks (single click selects, double click opens — also open on click of selected) */
+    /* Desktop icon clicks (single click selects, double click opens) */
     uint64_t now = pit_uptime_ms();
     for (int i = 0; i < APP_COUNT; i++) {
         int ix, iy;
         icon_pos(i, &ix, &iy);
-        if (hit(mx, my, ix - 6, iy - 6, 84, 86)) {
+        if (hit(mx, my, ix - 6, iy - 4, 80, 74)) {
             if (g_last_click_icon == i && now - g_last_click_ms < 550) {
                 open_app((app_id_t)i);
                 g_last_click_icon = -1;
@@ -1005,7 +1117,16 @@ static void handle_key(int k) {
     if (top < 0) return;
     win_t *w = &g_wins[top];
 
-    if (w->app == APP_TERMINAL) {
+    if (w->app == APP_AI) {
+        size_t l = strlen(g_ai_in);
+        if (k == '\n' || k == '\r') {
+            if (l > 0) { char q[96]; strlcpy(q, g_ai_in, sizeof(q)); g_ai_in[0] = '\0'; ai_send_prompt(q, true); }
+        } else if (k == '\b' && l > 0) g_ai_in[l - 1] = '\0';
+        else if (k >= 0x20 && k <= 0x7E && l + 1 < sizeof(g_ai_in)) {
+            g_ai_in[l] = (char)k; g_ai_in[l + 1] = '\0';
+        }
+        g_dirty = true;
+    } else if (w->app == APP_TERMINAL) {
         size_t l = strlen(g_term_in);
         if (k == '\n' || k == '\r') {
             if (l > 0) term_run_cmd(g_term_in);
@@ -1040,6 +1161,12 @@ static void handle_serial_gui_cmd(const char *cmd) {
         g_start_open = !g_start_open; g_dirty = true;
         serial_puts("[GUI] start toggled\n");
     } else if (strcmp(cmd, "gui:open sec") == 0) { open_app(APP_SECURITY); serial_puts("[GUI] opened sec\n"); }
+    else if (strcmp(cmd, "gui:open ai") == 0) { open_app(APP_AI); serial_puts("[GUI] opened ai\n"); }
+    else if (strncmp(cmd, "gui:ai ", 7) == 0) {
+        open_app(APP_AI);
+        ai_send_prompt(cmd + 7, true);
+        serial_puts("[GUI] ai replied\n");
+    }
     else if (strcmp(cmd, "gui:open files") == 0) { open_app(APP_FILES); serial_puts("[GUI] opened files\n"); }
     else if (strcmp(cmd, "gui:open net") == 0) { open_app(APP_NETWORK); serial_puts("[GUI] opened net\n"); }
     else if (strcmp(cmd, "gui:open vault") == 0) { open_app(APP_VAULT); serial_puts("[GUI] opened vault\n"); }
@@ -1069,13 +1196,15 @@ void desktop_main(void) {
     g_win_count = 0;
     memset(g_wins, 0, sizeof(g_wins));
 
-    term_append_line("BastionOS Terminal — type 'help' for 60+ commands.");
+    term_append_line("BastionOS Terminal — type 'help' for 60+ commands or 'ai hello'.");
     note_load_file("/home/secops/README.txt");
+    g_ai_count = 0;
+    ai_push_msg(false, "Hi! I am Bastion AI. Click a quick button above or ask any question.");
 
     /* Open Security Center right on startup so users see a friendly green dashboard immediately! */
     open_app(APP_SECURITY);
     render_desktop();
-    serial_puts("[GUI] BastionOS Desktop v2.0 ready\n");
+    serial_puts("[GUI] BastionOS Desktop v2.1 ready\n");
 
     uint64_t last_clk = 0;
     while (!g_exit_to_cli) {

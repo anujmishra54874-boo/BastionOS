@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v2.0.0)"
+        description: "Release tag (e.g. v2.1.0)"
         required: true
-        default: "v2.0.0"
+        default: "v2.1.0"
 
 permissions:
   contents: write
@@ -42,7 +42,7 @@ jobs:
           python3 -c "
           import os
           from PIL import Image
-          for name in ('bastion-desktop', 'bastion-apps', 'bastion-cli'):
+          for name in ('bastion-desktop', 'bastion-ai', 'bastion-apps', 'bastion-cli'):
               src = f'build/{name}.ppm'
               if os.path.exists(src):
                   Image.open(src).save(f'build/{name}.png')
@@ -53,10 +53,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG_NAME: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
-          ASSETS=(build/bastionos-x86_64.iso build/bastion.elf build/SHA256SUMS.txt)
-          for f in build/bastion-desktop.png build/bastion-apps.png build/bastion-cli.png; do
+          ASSETS=(build/bastionos-x86_64.iso build/bastion.elf build/SHA256SUMS.txt tools/bastion_ai_bridge.py)
+          for f in build/bastion-desktop.png build/bastion-ai.png build/bastion-apps.png build/bastion-cli.png; do
             if [ -f "$f" ]; then ASSETS+=("$f"); fi
           done
           gh release create "$TAG_NAME" "${ASSETS[@]}" \
-            --title "BastionOS $TAG_NAME (Aegis Desktop)" \
+            --title "BastionOS $TAG_NAME (Aegis AI)" \
             --generate-notes

@@ -207,5 +207,41 @@ const tcp_conn_t *tcp_get_conns(int *count_out);
 /* HTTP */
 int http_get(uint32_t ip, const char *host, uint16_t port, const char *path,
              char *resp_buf, size_t resp_cap, uint32_t timeout_ms);
+int http_post_json(uint32_t ip, const char *host, uint16_t port, const char *path,
+                   const char *bearer_key, const char *json_body,
+                   char *resp_buf, size_t resp_cap, uint32_t timeout_ms);
+
+/* Free LLM API Client (Bridge / Gemini / Groq / OpenRouter / Ollama / OpenAI-compatible) */
+typedef enum {
+    LLM_MODE_BRIDGE = 0,
+    LLM_MODE_OLLAMA = 1,
+    LLM_MODE_OPENAI = 2,
+    LLM_MODE_CUSTOM = 3
+} llm_mode_t;
+
+typedef struct {
+    llm_mode_t mode;
+    uint32_t   ip;
+    char       host[64];
+    uint16_t   port;
+    char       path[64];
+    char       model[48];
+    bool       has_key;
+    uint32_t   last_latency_ms;
+    bool       last_ok;
+    uint32_t   total_requests;
+    char       last_error[64];
+} llm_config_t;
+
+void llm_init(void);
+void llm_set_mode(llm_mode_t mode);
+void llm_set_custom(uint32_t ip, const char *host, uint16_t port, const char *path, const char *model);
+void llm_set_model(const char *model);
+void llm_set_api_key(const char *key);
+void llm_clear_api_key(void);
+void llm_get_status(llm_config_t *out);
+const char *llm_mode_name(llm_mode_t mode);
+int  llm_ask(const char *prompt, bool include_sys_ctx, char *reply_out, size_t reply_cap);
+bool llm_selftest(bool verbose);
 
 #endif /* BASTION_NET_H */

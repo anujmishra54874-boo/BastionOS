@@ -15,7 +15,8 @@ typedef enum {
     ICON_POWER,
     ICON_USER,
     ICON_FILE,
-    ICON_CHECK
+    ICON_CHECK,
+    ICON_AI
 } gui_icon_t;
 
 typedef enum {

@@ -62,6 +62,7 @@ void net_init(void) {
     fw_init();
     ids_init();
     sniff_init();
+    llm_init();
 }
 
 netif_t *net_default_if(void) {

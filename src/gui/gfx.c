@@ -244,9 +244,16 @@ void gfx_draw_icon(int x, int y, int sz, gui_icon_t icon, uint32_t primary, uint
             gfx_circle(x + sz / 2, y + (sz * 3) / 5, sz / 10, 0x0B1220);
             break;
         case ICON_TERMINAL:
-            gfx_round_rect(x + 2, y + 4, sz - 4, sz - 8, 4, 0x111827);
+            gfx_round_rect(x + 2, y + 4, sz - 4, sz - 8, 4, 0x0F172A);
             gfx_round_rect_outline(x + 2, y + 4, sz - 4, sz - 8, 4, primary);
-            gfx_text(x + sz / 5, y + sz / 3, ">_", accent, sz >= 28 ? 2 : 1);
+            if (sz >= 28) {
+                gfx_text(x + sz / 5, y + sz / 3, ">_", accent, 2);
+            } else {
+                gfx_fill_rect(x + sz / 4, y + sz / 2 - 3, 2, 2, accent);
+                gfx_fill_rect(x + sz / 4 + 2, y + sz / 2 - 1, 2, 2, accent);
+                gfx_fill_rect(x + sz / 4, y + sz / 2 + 1, 2, 2, accent);
+                gfx_fill_rect(x + sz / 2 + 1, y + sz / 2 + 1, sz / 4, 2, accent);
+            }
             break;
         case ICON_NOTEPAD:
             gfx_round_rect(x + sz / 6, y + 2, (sz * 2) / 3, sz - 4, 3, 0xF1F5F9);
@@ -286,6 +293,18 @@ void gfx_draw_icon(int x, int y, int sz, gui_icon_t icon, uint32_t primary, uint
             gfx_circle(x + sz / 2, y + sz / 2, sz / 2 - 2, primary);
             gfx_text(x + sz / 3, y + sz / 3, "V", 0xFFFFFF, 1);
             break;
+        case ICON_AI: {
+            int cx = x + sz / 2, cy = y + sz / 2;
+            gfx_round_rect(x + 2, y + 2, sz - 4, sz - 4, sz / 4, 0x1E1B4B);
+            gfx_round_rect_outline(x + 2, y + 2, sz - 4, sz - 4, sz / 4, primary);
+            /* Crisp 4-point AI sparkle star */
+            int r = sz / 3;
+            gfx_fill_rect(cx - 1, cy - r, 3, r * 2 + 1, accent);
+            gfx_fill_rect(cx - r, cy - 1, r * 2 + 1, 3, accent);
+            gfx_circle(cx, cy, MAX(2, sz / 7), 0xFFFFFF);
+            gfx_circle(cx + sz / 4, cy - sz / 4, MAX(1, sz / 12), primary);
+            break;
+        }
     }
 }
 

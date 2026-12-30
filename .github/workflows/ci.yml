@@ -50,7 +50,7 @@ jobs:
           python3 -c "
           import os
           from PIL import Image
-          for name in ('bastion-desktop', 'bastion-apps', 'bastion-cli'):
+          for name in ('bastion-desktop', 'bastion-ai', 'bastion-apps', 'bastion-cli'):
               src = f'build/{name}.ppm'
               if os.path.exists(src):
                   dst = f'build/{name}.png'
@@ -75,6 +75,7 @@ jobs:
           name: bastionos-screenshots
           path: |
             build/bastion-desktop.png
+            build/bastion-ai.png
             build/bastion-apps.png
             build/bastion-cli.png
           if-no-files-found: ignore

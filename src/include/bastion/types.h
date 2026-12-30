@@ -5,8 +5,8 @@
 #include <stddef.h>
 #include <stdbool.h>
 
-#define BASTION_VERSION_STR "2.0.0"
-#define BASTION_CODENAME    "Aegis"
+#define BASTION_VERSION_STR "2.1.0"
+#define BASTION_CODENAME    "Aegis AI"
 #define BASTION_OS_NAME     "BastionOS"
 #define BASTION_ARCH_STR    "x86_64"
 

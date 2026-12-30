@@ -20,7 +20,7 @@ static const char *g_cmd_names[] = {
     "cpuinfo","theme","history","reboot","poweroff","whoami","id","caps","dropcap",
     "su","passwd","logout","ls","cd","pwd","cat","echo","touch","mkdir","rm","cp",
     "mv","head","tail","grep","wc","stat","chmod","chown","hexdump","strings","find",
-    "ifconfig","arp","ping","dns","nc","httpget","netstat","sniff","pcap","fw",
+    "ifconfig","arp","ping","dns","nc","httpget","netstat","ai","sniff","pcap","fw",
     "ids","scan","arpscan","sha256","sha512","hmac","pbkdf2","aes256","chacha20","vault",
     "rand","base64","crc32","pwstrength","hashaudit","fim","audit","hardening",
     "selftest","usertest","exec","secinfo", NULL
@@ -153,7 +153,7 @@ static void cmd_help(void) {
     kprintf("\x1b[93mSystem:\x1b[0m    uname date uptime free ps kill dmesg lspci cpuinfo theme history clear reboot poweroff\n");
     kprintf("\x1b[93mIdentity:\x1b[0m  whoami id caps dropcap su passwd logout\n");
     kprintf("\x1b[93mFiles:\x1b[0m     ls cd pwd cat echo touch mkdir rm cp mv head tail grep wc stat chmod chown hexdump strings find\n");
-    kprintf("\x1b[93mNetwork:\x1b[0m   ifconfig arp ping dns nc httpget netstat\n");
+    kprintf("\x1b[93mNetwork:\x1b[0m   ifconfig arp ping dns nc httpget netstat ai\n");
     kprintf("\x1b[93mSecurity:\x1b[0m  fw ids sniff pcap scan arpscan fim audit hardening selftest usertest exec secinfo\n");
     kprintf("\x1b[93mCrypto:\x1b[0m    sha256 sha512 hmac pbkdf2 aes256 chacha20 vault rand base64 crc32 pwstrength hashaudit\n");
     kprintf("\x1b[90mTips: Tab completes commands | Up/Down history | '>' / '>>' redirect | ';' chains commands\x1b[0m\n");
@@ -688,6 +688,49 @@ static void dispatch_single(char *line) {
             int n = tcp_recv(c, buf, sizeof(buf) - 1, 1000);
             if (n > 0) { buf[n] = '\0'; kprintf("%s\n", buf); }
             tcp_close(c);
+        }
+    } else if (strcmp(cmd, "ai") == 0) {
+        if (argc < 2 || strcmp(argv[1], "status") == 0) {
+            llm_config_t st; llm_get_status(&st);
+            kprintf("Bastion AI | Mode: %s\n  Endpoint: http://%s:%u%s\n  Model: %s | Key: %s | Last: %s (%u ms)\n",
+                    llm_mode_name(st.mode), st.host, st.port, st.path, st.model,
+                    st.has_key ? "SET(in-RAM)" : "NONE",
+                    st.last_ok ? "OK" : (st.last_error[0] ? st.last_error : "unused"),
+                    st.last_latency_ms);
+            kprintf("  Usage: ai <question> | ai explain | ai mode <bridge|ollama|openai> | ai model <name> | ai key <k|clear>\n");
+        } else if (strcmp(argv[1], "mode") == 0 && argc >= 3) {
+            if (strcmp(argv[2], "ollama") == 0) llm_set_mode(LLM_MODE_OLLAMA);
+            else if (strcmp(argv[2], "openai") == 0) llm_set_mode(LLM_MODE_OPENAI);
+            else llm_set_mode(LLM_MODE_BRIDGE);
+            llm_config_t st; llm_get_status(&st);
+            kprintf("AI mode set to %s (http://%s:%u%s)\n", llm_mode_name(st.mode), st.host, st.port, st.path);
+        } else if (strcmp(argv[1], "model") == 0 && argc >= 3) {
+            llm_set_model(argv[2]);
+            kprintf("AI model set to %s\n", argv[2]);
+        } else if (strcmp(argv[1], "key") == 0 && argc >= 3) {
+            if (strcmp(argv[2], "clear") == 0) { llm_clear_api_key(); kprintf("AI session key cleared & zeroed.\n"); }
+            else { llm_set_api_key(argv[2]); kprintf("AI session key stored in volatile RAM only (never written to disk).\n"); }
+        } else if (strcmp(argv[1], "config") == 0 && argc >= 6) {
+            uint32_t ip = ip_parse(argv[2]);
+            llm_set_custom(ip, argv[2], (uint16_t)atoi(argv[3]), argv[4], argv[5]);
+            kprintf("AI custom endpoint set: http://%s:%u%s (%s)\n", argv[2], (unsigned)atoi(argv[3]), argv[4], argv[5]);
+        } else {
+            char q[256]; q[0] = '\0';
+            if (strcmp(argv[1], "explain") == 0) {
+                strlcpy(q, "Summarize my BastionOS security status and suggest one improvement.", sizeof(q));
+            } else {
+                for (int i = 1; i < argc; i++) {
+                    if (i > 1) strlcat(q, " ", sizeof(q));
+                    strlcat(q, argv[i], sizeof(q));
+                }
+            }
+            char *reply = (char *)kmalloc(1024);
+            if (reply) {
+                int rc = llm_ask(q, true, reply, 1024);
+                if (rc > 0) kprintf("\x1b[96mBastion AI:\x1b[0m %s\n", reply);
+                else kprintf("\x1b[93mBastion AI offline:\x1b[0m Start 'python3 tools/bastion_ai_bridge.py' or Ollama on host (err=%d).\n", rc);
+                kfree(reply);
+            }
         }
     } else if (strcmp(cmd, "netstat") == 0) {
         int cnt = 0; const tcp_conn_t *tc = tcp_get_conns(&cnt);
