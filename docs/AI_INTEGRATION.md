@@ -15,6 +15,7 @@ The bridge listens strictly on `127.0.0.1:11435` (reachable from BastionOS insid
 
 | Tier | Priority | Provider | Env Var | Default Model | Cost |
 |---|---|---|---|---|---|
+| **Tier 1 (Free)** | 0 | **FreeLLMAPI Gateway** | `FREELLMAPI_API_KEY` *(+ optional `FREELLMAPI_URL`)* | `auto` (`FREELLMAPI_MODEL`) | Free tier router |
 | **Tier 1 (Free)** | 1 | **Google Gemini Free API** | `GEMINI_API_KEY` | `gemini-3.6-flash` (Interactions API) | Free tier |
 | **Tier 1 (Free)** | 2 | **Groq Free Tier** | `GROQ_API_KEY` | `llama-3.3-70b-versatile` | Free tier |
 | **Tier 1 (Free)** | 3 | **OpenRouter Free** | `OPENROUTER_API_KEY` | `meta-llama/llama-3.3-70b-instruct:free` | Free tier |
