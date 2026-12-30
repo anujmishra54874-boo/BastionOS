@@ -125,14 +125,17 @@ static char g_note_status[64] = "";
 
 /* AI Assistant state */
 #define AI_MAX_MSGS 6
+#define AI_MSG_CAP  384
+#define AI_WRAP_W   64
+#define AI_MAX_LINES 6
 typedef struct {
     bool is_user;
-    char text[220];
+    char text[AI_MSG_CAP];
 } ai_msg_t;
 static ai_msg_t g_ai_msgs[AI_MAX_MSGS];
 static int      g_ai_count = 0;
 static char     g_ai_in[96] = "";
-static char     g_ai_status[72] = "Ready — uses free LLM bridge (Gemini/Groq/OpenRouter) or Ollama.";
+static char     g_ai_status[72] = "Ready - uses free LLM bridge (Gemini/Groq/OpenRouter) or Ollama.";
 
 /* Lock screen state */
 static char g_lock_pw[48] = "";
@@ -593,7 +596,10 @@ static void draw_app_settings(const win_t *w, const dt_palette_t *p) {
     y += 78;
     gfx_round_rect(x, y, cw, 118, 8, p->panel2);
     gfx_text(x + 18, y + 16, "About BastionOS", 0xFFFFFF, 1);
-    gfx_text(x + 18, y + 40, "Version: 2.0.0 (Aegis Desktop)  |  Architecture: x86_64", 0x7DD3FC, 1);
+    char ver_line[80];
+    snprintf(ver_line, sizeof(ver_line), "Version: %s (%s)  |  Architecture: x86_64",
+             BASTION_VERSION_STR, BASTION_CODENAME);
+    gfx_text(x + 18, y + 40, ver_line, 0x7DD3FC, 1);
     gfx_text(x + 18, y + 62, "Kernel: 100% From-Scratch C11 + NASM (zero Linux code)", p->muted, 1);
     gfx_text(x + 18, y + 84, "License: GPL-3.0  |  Open Source on GitHub", p->muted, 1);
 
@@ -607,13 +613,54 @@ static void render_desktop(void);
 static void ai_push_msg(bool is_user, const char *text) {
     if (g_ai_count < AI_MAX_MSGS) {
         g_ai_msgs[g_ai_count].is_user = is_user;
-        strlcpy(g_ai_msgs[g_ai_count].text, text, 220);
+        strlcpy(g_ai_msgs[g_ai_count].text, text, AI_MSG_CAP);
         g_ai_count++;
     } else {
         for (int i = 1; i < AI_MAX_MSGS; i++) g_ai_msgs[i - 1] = g_ai_msgs[i];
         g_ai_msgs[AI_MAX_MSGS - 1].is_user = is_user;
-        strlcpy(g_ai_msgs[AI_MAX_MSGS - 1].text, text, 220);
+        strlcpy(g_ai_msgs[AI_MAX_MSGS - 1].text, text, AI_MSG_CAP);
     }
+}
+
+static int ai_wrap_text(const char *src, char lines[][68], int max_lines, int max_w) {
+    int n = 0;
+    const char *p = src;
+    while (*p && n < max_lines) {
+        while (*p == ' ') p++;
+        if (!*p) break;
+        int len = 0;
+        int last_space = -1;
+        while (p[len] && p[len] != '\n' && len < max_w) {
+            if (p[len] == ' ') last_space = len;
+            len++;
+        }
+        if (p[len] == '\n') {
+            memcpy(lines[n], p, (size_t)len);
+            lines[n][len] = '\0';
+            n++;
+            p += len + 1;
+        } else if (!p[len]) {
+            memcpy(lines[n], p, (size_t)len);
+            lines[n][len] = '\0';
+            n++;
+            p += len;
+        } else if (last_space > 0) {
+            memcpy(lines[n], p, (size_t)last_space);
+            lines[n][last_space] = '\0';
+            n++;
+            p += last_space + 1;
+        } else {
+            memcpy(lines[n], p, (size_t)max_w);
+            lines[n][max_w] = '\0';
+            n++;
+            p += max_w;
+        }
+    }
+    if (n == 0) {
+        lines[0][0] = '\0';
+        n = 1;
+    }
+    return n;
 }
 
 static void ai_send_prompt(const char *prompt, bool include_ctx) {
@@ -631,7 +678,7 @@ static void ai_send_prompt(const char *prompt, bool include_ctx) {
         snprintf(g_ai_status, sizeof(g_ai_status), "Connected | %s | %u ms", st.model, st.last_latency_ms);
     } else {
         ai_push_msg(false, "AI bridge offline. Run: python3 tools/bastion_ai_bridge.py (or start Ollama).");
-        snprintf(g_ai_status, sizeof(g_ai_status), "Offline (%s) — free bridge port 11435 or Ollama 11434", st.last_error);
+        snprintf(g_ai_status, sizeof(g_ai_status), "Offline (%s) - free bridge port 11435 or Ollama 11434", st.last_error);
     }
     g_dirty = true;
 }
@@ -660,24 +707,39 @@ static void draw_app_ai(const win_t *w, const dt_palette_t *p) {
     draw_button(x + 446, y, 126, 28, "What is IDS?",  0x1E3A5F, 0x7DD3FC);
     draw_button(x + 580, y, 100, 28, "Clear",         0x334155, 0xFFFFFF);
 
-    /* Chat bubbles */
+    /* Word-wrapped chat bubbles (auto-scrolls so newest reply is always fully visible) */
     y += 38;
     int chat_h = 336;
     gfx_round_rect(x, y, cw, chat_h, 8, 0x091322);
+
+    static char wrapped[AI_MAX_MSGS][AI_MAX_LINES][68];
+    int nlines[AI_MAX_MSGS];
+    int heights[AI_MAX_MSGS];
+    for (int i = 0; i < g_ai_count; i++) {
+        nlines[i] = ai_wrap_text(g_ai_msgs[i].text, wrapped[i], AI_MAX_LINES, AI_WRAP_W);
+        heights[i] = 22 + nlines[i] * 13 + 8;
+    }
+
+    int start = g_ai_count;
+    int used_h = 10;
+    while (start > 0 && used_h + heights[start - 1] + 8 <= chat_h) {
+        used_h += heights[start - 1] + 8;
+        start--;
+    }
+
     int cy = y + 10;
-    for (int i = 0; i < g_ai_count && cy + 44 < y + chat_h; i++) {
+    for (int i = start; i < g_ai_count; i++) {
         const ai_msg_t *m = &g_ai_msgs[i];
         int bx = m->is_user ? (x + 120) : (x + 14);
         int bw = cw - 134;
         uint32_t bg = m->is_user ? 0x1D4ED8 : 0x132A3E;
         uint32_t fg = m->is_user ? 0xFFFFFF : 0xD1FAE5;
-        gfx_round_rect(bx, cy, bw, 46, 8, bg);
+        gfx_round_rect(bx, cy, bw, heights[i], 8, bg);
         gfx_text(bx + 12, cy + 7, m->is_user ? "You" : "Bastion AI", m->is_user ? 0xBFDBFE : 0x34D399, 1);
-        gfx_text_clipped(bx + 12, cy + 20, m->text, fg, 1, 64);
-        if (strlen(m->text) > 64) {
-            gfx_text_clipped(bx + 12, cy + 32, m->text + 64, fg, 1, 64);
+        for (int ln = 0; ln < nlines[i]; ln++) {
+            gfx_text(bx + 12, cy + 21 + ln * 13, wrapped[i][ln], fg, 1);
         }
-        cy += 54;
+        cy += heights[i] + 8;
     }
 
     /* Input row */
@@ -837,7 +899,7 @@ static void action_run_security_check(void) {
     bool ok = kernel_selftest_all(false);
     g_cached_score = sec_hardening_report(false);
     if (ok) {
-        strlcpy(g_sec_msg, "PASS! All 16 security, crypto, memory & sandbox checks passed.", sizeof(g_sec_msg));
+        strlcpy(g_sec_msg, "PASS! All security, crypto, memory, AI & sandbox checks passed.", sizeof(g_sec_msg));
         g_sec_msg_color = 0x34D399;
     } else {
         strlcpy(g_sec_msg, "WARNING: One or more checks failed. Open Terminal > selftest.", sizeof(g_sec_msg));
@@ -907,7 +969,7 @@ static void handle_app_click(win_t *w, int mx, int my) {
                         strlcpy(g_exp_cwd, next, sizeof(g_exp_cwd));
                         g_exp_msg[0] = '\0';
                     } else if (!vfs_check_perm(c, auth_current_uid(), auth_current_gid(), 4)) {
-                        strlcpy(g_exp_msg, "Protected system file — admin access required.", sizeof(g_exp_msg));
+                        strlcpy(g_exp_msg, "Protected system file - admin access required.", sizeof(g_exp_msg));
                     } else {
                         note_load_file(next);
                         open_app(APP_NOTEPAD);
@@ -1196,7 +1258,7 @@ void desktop_main(void) {
     g_win_count = 0;
     memset(g_wins, 0, sizeof(g_wins));
 
-    term_append_line("BastionOS Terminal — type 'help' for 60+ commands or 'ai hello'.");
+    term_append_line("BastionOS Terminal - type 'help' for 60+ commands or 'ai hello'.");
     note_load_file("/home/secops/README.txt");
     g_ai_count = 0;
     ai_push_msg(false, "Hi! I am Bastion AI. Click a quick button above or ask any question.");

@@ -247,7 +247,7 @@ int llm_ask(const char *prompt, bool include_sys_ctx, char *reply_out, size_t re
     json = json ? (json + 4) : resp;
 
     /* Check HTTP error code quickly */
-    if (strncmp(resp, "HTTP/1.", 7) == 0 && (strstr(resp, " 4") == resp + 8 || strstr(resp, " 5") == resp + 8)) {
+    if (strncmp(resp, "HTTP/1.", 7) == 0 && resp[8] == ' ' && (resp[9] == '4' || resp[9] == '5')) {
         g_cfg.last_ok = false;
         strlcpy(g_cfg.last_error, "HTTP API error", sizeof(g_cfg.last_error));
         if (!json_extract_string(json, "error", reply_out, reply_cap) &&
