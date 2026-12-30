@@ -40,7 +40,9 @@ Keep any optional free API key **safely on your PC** (never inside the ISO or Gi
 **Or from terminal (Windows/Linux/macOS):**
 ```bash
 # Pick ANY one free option (or none for local Ollama / offline helper):
-export GEMINI_API_KEY="your-free-gemini-key"        # Google Gemini Free Tier (aistudio.google.com)
+export FREELLMAPI_URL="http://127.0.0.1:3001"        # Optional FreeLLMAPI gateway
+export FREELLMAPI_API_KEY="your-unified-key"        # FreeLLMAPI unified key (from Keys page)
+# OR: export GEMINI_API_KEY="your-free-gemini-key"  # Google Gemini Free Tier (aistudio.google.com)
 # OR: export GROQ_API_KEY="your-free-groq-key"      # Groq Free Tier (console.groq.com)
 # OR: export OPENROUTER_API_KEY="your-free-key"     # OpenRouter :free models (openrouter.ai)
 # OR: start Ollama locally (100% offline & free!)

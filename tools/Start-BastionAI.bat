@@ -31,6 +31,7 @@ if %errorlevel%==0 (
 )
 
 echo  Free API status:
+if defined FREELLMAPI_API_KEY (echo    [ON] FreeLLMAPI Gateway ^(FREELLMAPI_API_KEY^)) else (echo    [--] FreeLLMAPI key not set ^(optional multi-provider router^))
 if defined GEMINI_API_KEY (echo    [ON] Google Gemini Free API ^(GEMINI_API_KEY^)) else (echo    [--] Gemini Free key not set ^(free at aistudio.google.com^))
 if defined GROQ_API_KEY (echo    [ON] Groq Free Tier ^(GROQ_API_KEY^)) else (echo    [--] Groq Free key not set ^(free at console.groq.com^))
 if defined OPENROUTER_API_KEY (echo    [ON] OpenRouter :free ^(OPENROUTER_API_KEY^)) else (echo    [--] OpenRouter Free key not set ^(free at openrouter.ai^))
