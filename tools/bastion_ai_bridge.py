@@ -12,11 +12,11 @@ Free-first priority cascade (automatically skips on HTTP 429 / error with cooldo
     3. OpenRouter :free models (env: OPENROUTER_API_KEY)
   Tier 2 (FREE local offline):
     4. Ollama Local            (auto-detected at http://127.0.0.1:11434)
-  Tier 3 (PAID/CREDIT fallback - ONLY if all free tiers & Ollama fail/quota out):
+  Tier 3 (OPT-IN credit fallback - OFF by default so credits are NEVER used!):
     5. Gemini Paid/Credit Key  (env: GEMINI_PAID_API_KEY)
     6. OpenAI API Key          (env: OPENAI_API_KEY, default gpt-4o-mini)
     7. OpenRouter Paid Key     (env: OPENROUTER_PAID_KEY)
-       (Set BASTION_ALLOW_PAID_FALLBACK=0 to strictly forbid paid credits.)
+       (Disabled by default. Only enabled if you set BASTION_ALLOW_PAID_FALLBACK=1.)
   Tier 4 (Always available):
     8. Built-in Offline Security Helper
 
@@ -137,8 +137,8 @@ def _build_candidates() -> list[tuple[str, str, Callable]]:
     # Tier 2: FREE local Ollama
     cands.append(("ollama-local", "free-local", lambda s, p: ask_ollama(s, p)))
 
-    # Tier 3: PAID / CREDIT fallback (only when explicitly enabled + free tiers exhausted)
-    allow_paid = os.environ.get("BASTION_ALLOW_PAID_FALLBACK", "1").strip() not in ("0", "false", "no")
+    # Tier 3: PAID / CREDIT fallback (STRICTLY OFF by default - zero credit spend!)
+    allow_paid = os.environ.get("BASTION_ALLOW_PAID_FALLBACK", "0").strip() in ("1", "true", "yes")
     if allow_paid:
         gem_paid = os.environ.get("GEMINI_PAID_API_KEY", "").strip()
         if gem_paid:

@@ -53,7 +53,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG_NAME: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
-          ASSETS=(build/bastionos-x86_64.iso build/bastion.elf build/SHA256SUMS.txt tools/bastion_ai_bridge.py)
+          ASSETS=(build/bastionos-x86_64.iso build/bastion.elf build/SHA256SUMS.txt tools/bastion_ai_bridge.py tools/Start-BastionAI.bat)
           for f in build/bastion-desktop.png build/bastion-ai.png build/bastion-apps.png build/bastion-cli.png; do
             if [ -f "$f" ]; then ASSETS+=("$f"); fi
           done

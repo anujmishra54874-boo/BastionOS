@@ -31,21 +31,24 @@ When you turn on BastionOS, it opens straight into a **clean, familiar graphical
 
 ---
 
-## Free LLM AI Setup (Zero Secrets in the OS!)
+## Free LLM AI Setup (100% Free-Only Default, Zero Credits Used!)
 
-Keep any optional free API key **safely on your PC** (never inside the ISO or GitHub!). Run the zero-dependency helper script alongside QEMU:
+Keep any optional free API key **safely on your PC** (never inside the ISO or GitHub!). Paid/credit fallback is **OFF by default** (`BASTION_ALLOW_PAID_FALLBACK=0`) so your credits are never used.
 
+**Easy Windows launcher:** Download **`Start-BastionAI.bat`** and **`bastion_ai_bridge.py`** from the release into the same folder, then double-click **`Start-BastionAI.bat`**!
+
+**Or from terminal (Windows/Linux/macOS):**
 ```bash
 # Pick ANY one free option (or none for local Ollama / offline helper):
-export GEMINI_API_KEY="your-free-gemini-key"        # Google Gemini Free Tier
-# OR: export GROQ_API_KEY="your-free-groq-key"      # Groq Free Tier
-# OR: export OPENROUTER_API_KEY="your-free-key"     # OpenRouter :free models
+export GEMINI_API_KEY="your-free-gemini-key"        # Google Gemini Free Tier (aistudio.google.com)
+# OR: export GROQ_API_KEY="your-free-groq-key"      # Groq Free Tier (console.groq.com)
+# OR: export OPENROUTER_API_KEY="your-free-key"     # OpenRouter :free models (openrouter.ai)
 # OR: start Ollama locally (100% offline & free!)
 
 python3 tools/bastion_ai_bridge.py
 ```
 
-Then open **AI Chat** on the desktop (or run `ai explain` in Terminal)! Full details: [docs/AI_INTEGRATION.md](docs/AI_INTEGRATION.md).
+If one free provider hits its rate limit (HTTP `429`), the bridge puts it on a 60-second cooldown and automatically switches to the next free provider, local Ollama, or the built-in offline security helper. Full details: [docs/AI_INTEGRATION.md](docs/AI_INTEGRATION.md).
 
 ---
 

@@ -69,7 +69,7 @@ def test_ai_bridge_cascade(mod):
         os.environ["GEMINI_API_KEY"] = "FREE_GEM"
         os.environ["GROQ_API_KEY"] = "FREE_GROQ"
         os.environ["OPENAI_API_KEY"] = "PAID_OAI"
-        os.environ["BASTION_ALLOW_PAID_FALLBACK"] = "1"
+        os.environ.pop("BASTION_ALLOW_PAID_FALLBACK", None)
         mod._cooldown_until.clear()
 
         p, t, r = mod.answer("", "hi")
@@ -80,13 +80,15 @@ def test_ai_bridge_cascade(mod):
         assert t == "free" and p.startswith("groq-free:") and r == "from-free-groq", (p, t, r)
 
         os.environ["_TEST_429_GROQ"] = "1"
-        p, t, r = mod.answer("", "hi")
-        assert t == "paid-fallback" and p.startswith("openai-paid:") and r == "from-paid-openai", (p, t, r)
-
-        os.environ["BASTION_ALLOW_PAID_FALLBACK"] = "0"
+        # Default must be STRICT FREE-ONLY (never spend paid credits!)
         p, t, r = mod.answer("", "safe?")
         assert t == "offline" and p == "offline-helper", (p, t, r)
-        print("[CI-PASS] Free-first LLM cascade (free Gemini -> free Groq -> paid credit fallback -> strict free-only)", flush=True)
+
+        # Only if explicitly opted in does Tier 3 paid fallback run
+        os.environ["BASTION_ALLOW_PAID_FALLBACK"] = "1"
+        p, t, r = mod.answer("", "hi")
+        assert t == "paid-fallback" and p.startswith("openai-paid:") and r == "from-paid-openai", (p, t, r)
+        print("[CI-PASS] Free-only default LLM cascade (free Gemini -> free Groq -> offline helper; paid OFF by default)", flush=True)
     finally:
         mod.http_json_post = saved_post
         mod._cooldown_until.clear()
