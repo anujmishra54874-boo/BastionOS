@@ -41,11 +41,65 @@ class TestHTTPHandler(BaseHTTPRequestHandler):
         print(f"[HOST-HTTP] {format % args}", flush=True)
 
 
+def test_ai_bridge_cascade(mod):
+    """Verify free tiers are always tried before paid credits, with 429 cooldown fallback."""
+    import urllib.error
+
+    saved_env = dict(os.environ)
+    saved_post = mod.http_json_post
+    calls = []
+
+    def fake_post(url, headers, payload, timeout=25):
+        calls.append(url)
+        if "generativelanguage.googleapis.com" in url:
+            if headers.get("x-goog-api-key") == "FREE_GEM":
+                if os.environ.get("_TEST_429_GEM") == "1":
+                    raise urllib.error.HTTPError(url, 429, "Too Many Requests", {}, None)
+                return {"output_text": "from-free-gemini"}
+        if "api.groq.com" in url:
+            if os.environ.get("_TEST_429_GROQ") == "1":
+                raise urllib.error.HTTPError(url, 429, "Too Many Requests", {}, None)
+            return {"choices": [{"message": {"content": "from-free-groq"}}]}
+        if "api.openai.com" in url:
+            return {"choices": [{"message": {"content": "from-paid-openai"}}]}
+        raise ConnectionRefusedError("ollama offline in CI")
+
+    try:
+        mod.http_json_post = fake_post
+        os.environ["GEMINI_API_KEY"] = "FREE_GEM"
+        os.environ["GROQ_API_KEY"] = "FREE_GROQ"
+        os.environ["OPENAI_API_KEY"] = "PAID_OAI"
+        os.environ["BASTION_ALLOW_PAID_FALLBACK"] = "1"
+        mod._cooldown_until.clear()
+
+        p, t, r = mod.answer("", "hi")
+        assert t == "free" and p.startswith("gemini-free:") and r == "from-free-gemini", (p, t, r)
+
+        os.environ["_TEST_429_GEM"] = "1"
+        p, t, r = mod.answer("", "hi")
+        assert t == "free" and p.startswith("groq-free:") and r == "from-free-groq", (p, t, r)
+
+        os.environ["_TEST_429_GROQ"] = "1"
+        p, t, r = mod.answer("", "hi")
+        assert t == "paid-fallback" and p.startswith("openai-paid:") and r == "from-paid-openai", (p, t, r)
+
+        os.environ["BASTION_ALLOW_PAID_FALLBACK"] = "0"
+        p, t, r = mod.answer("", "safe?")
+        assert t == "offline" and p == "offline-helper", (p, t, r)
+        print("[CI-PASS] Free-first LLM cascade (free Gemini -> free Groq -> paid credit fallback -> strict free-only)", flush=True)
+    finally:
+        mod.http_json_post = saved_post
+        mod._cooldown_until.clear()
+        os.environ.clear()
+        os.environ.update(saved_env)
+
+
 def start_ai_bridge():
     bridge_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "tools", "bastion_ai_bridge.py")
     spec = importlib.util.spec_from_file_location("bastion_ai_bridge", bridge_path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
+    test_ai_bridge_cascade(mod)
     srv = HTTPServer(("127.0.0.1", 11435), mod.BridgeHandler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv
